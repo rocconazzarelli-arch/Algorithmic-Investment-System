@@ -1,0 +1,36 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Runtime data
+bot_data/
+bot_data_live/
+bot_data_debug/
+bot_data_paper/
+
+# Logs and generated state
+*.log
+state.json
+trades.csv
+signals.csv
+equity.csv
+session_report.txt
+bot.pid
+
+# Backups / temporary files
+*.bak
+*.bak_*
+*~
