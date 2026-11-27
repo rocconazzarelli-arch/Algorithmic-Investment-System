@@ -9,6 +9,16 @@ __pycache__/
 *.pyo
 .venv/
 venv/
+.pytest_cache/
+
+# Desktop app build products and private keys
+build/
+*.app/
+*.icns
+*.pem
+*.key
+*.p12
+*.pfx
 
 # macOS / editors
 .DS_Store
