@@ -121,11 +121,11 @@ enum PortfolioError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .environmentMissing(let path):
-            return "File delle credenziali non trovato: \(path)"
+            return "Credentials file not found: \(path)"
         case .credentialsMissing:
-            return "Credenziali Alpaca LIVE mancanti nel file .env."
+            return "Alpaca LIVE credentials are missing from the .env file."
         case .invalidResponse:
-            return "Risposta non valida dal broker."
+            return "Invalid response from the broker."
         case .broker(let message):
             return message
         }
@@ -216,7 +216,7 @@ final class AlpacaService {
         guard let http = response as? HTTPURLResponse else { throw PortfolioError.invalidResponse }
         guard (200...299).contains(http.statusCode) else {
             let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
-            throw PortfolioError.broker(detail ?? "Alpaca ha risposto con errore \(http.statusCode).")
+            throw PortfolioError.broker(detail ?? "Alpaca replied with error \(http.statusCode).")
         }
         return data
     }
@@ -393,7 +393,7 @@ struct EquityChart: View {
     private let lineColor = Color(red: 0.37, green: 0.68, blue: 1)
 
     private var visiblePoints: [EquityPoint] {
-        guard selectedPeriod == "1S", let last = points.last else { return points }
+        guard selectedPeriod == "1W", let last = points.last else { return points }
         let cutoff = last.date.addingTimeInterval(-7 * 24 * 60 * 60)
         return points.filter { $0.date >= cutoff }
     }
@@ -410,13 +410,13 @@ struct EquityChart: View {
                     Text("Performance")
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(StockBotTheme.primary)
-                    Text(hoveredDate == nil ? "L’andamento del tuo capitale" : "Valore alla data selezionata")
+                    Text(hoveredDate == nil ? "How your capital is moving" : "Value on the selected date")
                         .font(.system(size: 10))
                         .foregroundStyle(StockBotTheme.secondary)
                 }
                 Spacer()
                 HStack(spacing: 3) {
-                    ForEach(["1S", "1M"], id: \.self) { period in
+                    ForEach(["1W", "1M"], id: \.self) { period in
                         Button {
                             hoveredDate = nil
                             selectedPeriod = period
@@ -429,7 +429,7 @@ struct EquityChart: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                         .buttonStyle(.plain)
-                        .help(period == "1S" ? "Ultima settimana" : "Ultimo mese")
+                        .help(period == "1W" ? "Last week" : "Last month")
                     }
                 }
                 .padding(4)
@@ -456,9 +456,9 @@ struct EquityChart: View {
             Chart {
                 ForEach(visiblePoints) { point in
                     AreaMark(
-                        x: .value("Data", point.date),
+                        x: .value("Date", point.date),
                         yStart: .value("Base", chartDomain.lowerBound),
-                        yEnd: .value("Valore", point.value)
+                        yEnd: .value("Value", point.value)
                     )
                     .interpolationMethod(.monotone)
                     .foregroundStyle(
@@ -472,7 +472,7 @@ struct EquityChart: View {
                             endPoint: .bottom
                         )
                     )
-                    LineMark(x: .value("Data", point.date), y: .value("Valore", point.value))
+                    LineMark(x: .value("Date", point.date), y: .value("Value", point.value))
                         .interpolationMethod(.monotone)
                         .foregroundStyle(LinearGradient(colors: [Color(red: 0.45, green: 0.52, blue: 1), lineColor, Color(red: 0.45, green: 0.87, blue: 1)], startPoint: .leading, endPoint: .trailing))
                         .lineStyle(StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
@@ -480,17 +480,17 @@ struct EquityChart: View {
 
                 if let point = highlightedPoint {
                     if hoveredDate != nil {
-                        RuleMark(x: .value("Data selezionata", point.date))
+                        RuleMark(x: .value("Selected date", point.date))
                             .foregroundStyle(Color.white.opacity(0.22))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
                     }
-                    PointMark(x: .value("Data", point.date), y: .value("Valore", point.value))
+                    PointMark(x: .value("Date", point.date), y: .value("Value", point.value))
                         .symbolSize(235)
                         .foregroundStyle(lineColor.opacity(0.13))
-                    PointMark(x: .value("Data", point.date), y: .value("Valore", point.value))
+                    PointMark(x: .value("Date", point.date), y: .value("Value", point.value))
                         .symbolSize(52)
                         .foregroundStyle(lineColor)
-                    PointMark(x: .value("Data", point.date), y: .value("Valore", point.value))
+                    PointMark(x: .value("Date", point.date), y: .value("Value", point.value))
                         .symbolSize(13)
                         .foregroundStyle(StockBotTheme.primary)
                 }
@@ -542,9 +542,9 @@ struct EquityChart: View {
             .foregroundStyle(StockBotTheme.secondary)
 
             HStack(spacing: 20) {
-                rangeLabel("MINIMO", value: visiblePoints.map(\.value).min() ?? 0)
+                rangeLabel("LOW", value: visiblePoints.map(\.value).min() ?? 0)
                 Rectangle().fill(Color.white.opacity(0.10)).frame(width: 1, height: 25)
-                rangeLabel("MASSIMO", value: visiblePoints.map(\.value).max() ?? 0)
+                rangeLabel("HIGH", value: visiblePoints.map(\.value).max() ?? 0)
                 Spacer()
                 Text("USD")
                     .font(.system(size: 9, weight: .semibold)).tracking(1)
@@ -602,7 +602,7 @@ struct AllocationRing: View {
                     Text("\(positions.count)")
                         .font(.system(size: 22, weight: .semibold, design: .rounded))
                         .foregroundStyle(StockBotTheme.primary)
-                    Text(positions.count == 1 ? "posizione" : "posizioni")
+                    Text(positions.count == 1 ? "position" : "positions")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(StockBotTheme.secondary)
                 }
@@ -610,7 +610,7 @@ struct AllocationRing: View {
             .frame(width: 126, height: 126)
 
             VStack(alignment: .leading, spacing: 12) {
-                allocationLegend(name: "Liquidità", value: cash, color: Color.white.opacity(0.26))
+                allocationLegend(name: "Cash", value: cash, color: Color.white.opacity(0.26))
                 ForEach(Array(positions.prefix(4).enumerated()), id: \.element.id) { index, position in
                     allocationLegend(name: position.symbol, value: position.marketValue, color: palette[index % palette.count])
                 }
@@ -656,7 +656,7 @@ struct PositionTable: View {
                     Image(systemName: "tray")
                         .font(.system(size: 24, weight: .light))
                         .foregroundStyle(StockBotTheme.secondary)
-                    Text("Nessuna posizione aperta")
+                    Text("No open positions")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(StockBotTheme.secondary)
                 }
@@ -674,11 +674,11 @@ struct PositionTable: View {
     private var tableHeader: some View {
         HStack(spacing: 8) {
             column("ASSET", width: 150, align: .leading)
-            column("QUANTITÀ", width: 110, align: .trailing)
-            column("PREZZO", width: 110, align: .trailing)
-            column("VALORE", width: 120, align: .trailing)
+            column("QUANTITY", width: 110, align: .trailing)
+            column("PRICE", width: 110, align: .trailing)
+            column("VALUE", width: 120, align: .trailing)
             column("P/L", width: 130, align: .trailing)
-            column("PESO", width: nil, align: .trailing)
+            column("WEIGHT", width: nil, align: .trailing)
         }
         .padding(.horizontal, 4)
         .padding(.bottom, 12)
@@ -697,7 +697,7 @@ struct PositionTable: View {
                     Text(position.symbol)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(StockBotTheme.primary)
-                    Text("Media \(currency(position.averageEntry))")
+                    Text("Average \(currency(position.averageEntry))")
                         .font(.system(size: 10))
                         .foregroundStyle(StockBotTheme.secondary)
                 }
@@ -748,10 +748,10 @@ struct SettingsSheet: View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Impostazioni")
+                    Text("Settings")
                         .font(.system(size: 22, weight: .semibold, design: .rounded))
                         .foregroundStyle(StockBotTheme.primary)
-                    Text("Connessioni locali e stato del bot")
+                    Text("Local connections and bot status")
                         .font(.system(size: 12))
                         .foregroundStyle(StockBotTheme.secondary)
                 }
@@ -764,36 +764,36 @@ struct SettingsSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("FILE .ENV ALPACA LIVE")
+                Text("ALPACA LIVE .ENV FILE")
                     .font(.system(size: 9, weight: .semibold)).tracking(0.8)
                     .foregroundStyle(StockBotTheme.secondary)
-                TextField("Percorso del file .env", text: $environmentPath)
+                TextField("Path of the .env file", text: $environmentPath)
                     .textFieldStyle(.plain)
                     .padding(12)
                     .background(Color.white.opacity(0.07))
                     .clipShape(RoundedRectangle(cornerRadius: 11))
-                Text("Le chiavi restano nel file locale e non vengono salvate dentro l’app.")
+                Text("Keys stay in the local file and are never stored inside the app.")
                     .font(.system(size: 10))
                     .foregroundStyle(StockBotTheme.secondary)
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("IP SERVER BOT")
+                Text("BOT SERVER IP")
                     .font(.system(size: 9, weight: .semibold)).tracking(0.8)
                     .foregroundStyle(StockBotTheme.secondary)
-                TextField("Indirizzo pubblico AWS", text: $serverHost)
+                TextField("AWS public address", text: $serverHost)
                     .textFieldStyle(.plain)
                     .padding(12)
                     .background(Color.white.opacity(0.07))
                     .clipShape(RoundedRectangle(cornerRadius: 11))
-                Text("Serve solo per mostrare se il server è raggiungibile; il portfolio arriva direttamente da Alpaca.")
+                Text("Only used to show whether the server is reachable; the portfolio comes straight from Alpaca.")
                     .font(.system(size: 10))
                     .foregroundStyle(StockBotTheme.secondary)
             }
 
             HStack {
                 Spacer()
-                Button("Salva e aggiorna") {
+                Button("Save and refresh") {
                     onSave()
                     dismiss()
                 }
@@ -875,7 +875,7 @@ struct DashboardView: View {
             if let snapshot = store.snapshot {
                 StatusPill(title: "Alpaca Live", color: snapshot.tradingBlocked ? StockBotTheme.negative : StockBotTheme.accent)
                 StatusPill(
-                    title: snapshot.marketIsOpen ? "Mercato aperto" : "Mercato chiuso",
+                    title: snapshot.marketIsOpen ? "Market open" : "Market closed",
                     color: snapshot.marketIsOpen ? StockBotTheme.positive : StockBotTheme.secondary
                 )
             }
@@ -894,7 +894,7 @@ struct DashboardView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(StockBotTheme.primary)
-            .help("Aggiorna ora")
+            .help("Refresh now")
             .keyboardShortcut("r", modifiers: .command)
 
             Button { showingSettings = true } label: {
@@ -906,7 +906,7 @@ struct DashboardView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(StockBotTheme.primary)
-            .help("Impostazioni")
+            .help("Settings")
         }
     }
 
@@ -917,7 +917,7 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("VALORE DEL PORTFOLIO")
+                            Text("PORTFOLIO VALUE")
                                 .font(.system(size: 10, weight: .semibold))
                                 .tracking(1.0)
                                 .foregroundStyle(StockBotTheme.secondary)
@@ -926,14 +926,14 @@ struct DashboardView: View {
                                 .foregroundStyle(StockBotTheme.primary)
                             HStack(spacing: 7) {
                                 Image(systemName: snapshot.dailyPL >= 0 ? "arrow.up.right" : "arrow.down.right")
-                                Text("\(signedCurrency(snapshot.dailyPL))  ·  \(snapshot.dailyPLPercent.formatted(.percent.precision(.fractionLength(2)))) oggi")
+                                Text("\(signedCurrency(snapshot.dailyPL))  ·  \(snapshot.dailyPLPercent.formatted(.percent.precision(.fractionLength(2)))) today")
                             }
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(snapshot.dailyPL >= 0 ? StockBotTheme.positive : StockBotTheme.negative)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 5) {
-                            Text("ULTIMI 30 GIORNI")
+                            Text("LAST 30 DAYS")
                                 .font(.system(size: 9, weight: .semibold)).tracking(0.8)
                                 .foregroundStyle(StockBotTheme.secondary)
                             Text(monthlyPerformance(snapshot), format: .percent.precision(.fractionLength(2)))
@@ -948,11 +948,11 @@ struct DashboardView: View {
 
             Card {
                 VStack(alignment: .leading, spacing: 18) {
-                    sectionTitle("Allocazione", subtitle: "Composizione attuale")
+                    sectionTitle("Allocation", subtitle: "Current mix")
                     AllocationRing(positions: snapshot.positions, cash: snapshot.cash)
                     Divider().overlay(Color.white.opacity(0.07))
                     HStack {
-                        Text("Capitale investito")
+                        Text("Invested capital")
                             .font(.system(size: 11)).foregroundStyle(StockBotTheme.secondary)
                         Spacer()
                         Text(currency(snapshot.invested))
@@ -965,19 +965,19 @@ struct DashboardView: View {
         }
 
         HStack(spacing: 14) {
-            MetricTile(title: "Liquidità", value: currency(snapshot.cash), subtitle: equityShare(snapshot.cash, snapshot.equity), icon: "banknote")
-            MetricTile(title: "Potere d’acquisto", value: currency(snapshot.buyingPower), subtitle: "Disponibile per nuovi ordini", icon: "bolt")
-            MetricTile(title: "Investito", value: currency(snapshot.invested), subtitle: equityShare(snapshot.invested, snapshot.equity), icon: "chart.line.uptrend.xyaxis")
-            MetricTile(title: "Ordini aperti", value: "\(snapshot.orders.count)", subtitle: snapshot.orders.isEmpty ? "Nessun ordine in attesa" : "Da monitorare", icon: "arrow.left.arrow.right")
+            MetricTile(title: "Cash", value: currency(snapshot.cash), subtitle: equityShare(snapshot.cash, snapshot.equity), icon: "banknote")
+            MetricTile(title: "Buying power", value: currency(snapshot.buyingPower), subtitle: "Available for new orders", icon: "bolt")
+            MetricTile(title: "Invested", value: currency(snapshot.invested), subtitle: equityShare(snapshot.invested, snapshot.equity), icon: "chart.line.uptrend.xyaxis")
+            MetricTile(title: "Open orders", value: "\(snapshot.orders.count)", subtitle: snapshot.orders.isEmpty ? "No pending orders" : "To monitor", icon: "arrow.left.arrow.right")
         }
 
         HStack(alignment: .top, spacing: 18) {
             Card {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
-                        sectionTitle("Posizioni", subtitle: "Dettaglio del portafoglio")
+                        sectionTitle("Positions", subtitle: "Portfolio detail")
                         Spacer()
-                        Text("\(snapshot.positions.count) TOTALI")
+                        Text("\(snapshot.positions.count) TOTAL")
                             .font(.system(size: 9, weight: .semibold)).tracking(0.8)
                             .foregroundStyle(StockBotTheme.secondary)
                     }
@@ -989,22 +989,22 @@ struct DashboardView: View {
             VStack(spacing: 18) {
                 Card {
                     VStack(alignment: .leading, spacing: 17) {
-                        sectionTitle("Sistema", subtitle: "Stato operativo")
+                        sectionTitle("System", subtitle: "Operating status")
                         systemRow(
                             icon: "building.columns",
                             title: "Broker",
-                            value: snapshot.accountStatus == "ACTIVE" ? "Connesso" : snapshot.accountStatus,
+                            value: snapshot.accountStatus == "ACTIVE" ? "Connected" : snapshot.accountStatus,
                             color: snapshot.accountStatus == "ACTIVE" ? StockBotTheme.positive : StockBotTheme.warning
                         )
                         systemRow(
                             icon: "server.rack",
-                            title: "Server bot",
-                            value: store.serverOnline == true ? "Online" : "Non raggiungibile",
+                            title: "Bot server",
+                            value: store.serverOnline == true ? "Online" : "Not reachable",
                             color: store.serverOnline == true ? StockBotTheme.positive : StockBotTheme.warning
                         )
                         systemRow(
                             icon: "calendar.badge.clock",
-                            title: snapshot.marketIsOpen ? "Prossima chiusura" : "Prossima apertura",
+                            title: snapshot.marketIsOpen ? "Next close" : "Next open",
                             value: marketDate(snapshot),
                             color: StockBotTheme.accent
                         )
@@ -1013,13 +1013,13 @@ struct DashboardView: View {
 
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("AGGIORNATO")
+                        Text("UPDATED")
                             .font(.system(size: 9, weight: .semibold)).tracking(0.8)
                             .foregroundStyle(StockBotTheme.secondary)
                         Text(snapshot.fetchedAt.formatted(date: .omitted, time: .standard))
                             .font(.system(size: 16, weight: .semibold, design: .rounded))
                             .foregroundStyle(StockBotTheme.primary)
-                        Text("Aggiornamento automatico ogni 60 secondi")
+                        Text("Refreshes automatically every 60 seconds")
                             .font(.system(size: 10))
                             .foregroundStyle(StockBotTheme.secondary)
                     }
@@ -1032,7 +1032,7 @@ struct DashboardView: View {
         if let error = store.errorMessage {
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                Text("Ultimo aggiornamento non riuscito: \(error)")
+                Text("Last refresh failed: \(error)")
                 Spacer()
             }
             .font(.system(size: 11, weight: .medium))
@@ -1048,7 +1048,7 @@ struct DashboardView: View {
         Card {
             VStack(spacing: 16) {
                 ProgressView().controlSize(.large).tint(StockBotTheme.accent)
-                Text("Connessione al portfolio LIVE…")
+                Text("Connecting to the LIVE portfolio…")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(StockBotTheme.secondary)
             }
@@ -1062,14 +1062,14 @@ struct DashboardView: View {
                 Image(systemName: "exclamationmark.icloud")
                     .font(.system(size: 34, weight: .light))
                     .foregroundStyle(StockBotTheme.warning)
-                Text("Impossibile caricare il portfolio")
+                Text("The portfolio could not be loaded")
                     .font(.system(size: 19, weight: .semibold, design: .rounded))
                     .foregroundStyle(StockBotTheme.primary)
-                Text(store.errorMessage ?? "Errore sconosciuto")
+                Text(store.errorMessage ?? "Unknown error")
                     .font(.system(size: 12))
                     .foregroundStyle(StockBotTheme.secondary)
                     .multilineTextAlignment(.center)
-                Button("Apri impostazioni") { showingSettings = true }
+                Button("Open settings") { showingSettings = true }
                     .buttonStyle(.borderedProminent)
                     .tint(StockBotTheme.accent)
                     .padding(.top, 6)
@@ -1112,7 +1112,7 @@ struct DashboardView: View {
 
     private func equityShare(_ value: Double, _ equity: Double) -> String {
         guard equity != 0 else { return "—" }
-        return (value / equity).formatted(.percent.precision(.fractionLength(1))) + " del portfolio"
+        return (value / equity).formatted(.percent.precision(.fractionLength(1))) + " of the portfolio"
     }
 
     private func marketDate(_ snapshot: PortfolioSnapshot) -> String {
