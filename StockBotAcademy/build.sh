@@ -16,6 +16,7 @@ if [[ -d node_modules ]] && command -v node >/dev/null; then node build.mjs; fi
 
 cp app/Info.plist "$APP/Contents/Info.plist"
 cp -R web "$APP/Contents/Resources/web"
+cp THIRD_PARTY_LICENSES.md GUST-FONT-LICENSE.txt LPPL-1.3c.txt "$APP/Contents/Resources/"
 xcrun swiftc -O app/main.swift -o "$APP/Contents/MacOS/StockBotRAGLLM"
 
 xcrun swiftc app/icon.swift -o "$BUILD/icon"

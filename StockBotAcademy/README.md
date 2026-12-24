@@ -8,6 +8,10 @@ reconciliation and running time.
 It replaces Stock Bot Academy 1.0. The lessons, code excerpts, questions, notebook and saved progress are the same;
 the drawings are new.
 
+<img src="../docs/screenshots/academy-ranking.jpg" alt="The actual ranking lesson: weighted blue, white and violet contributions form the score for each synthetic candidate" width="100%">
+
+*Move a model percentile to see the ranking change. Every instrument and value in this preview is synthetic.*
+
 ## What it shows
 
 Each chapter has three parts: **Capire** (3 or 4 steps, each with one idea and something to move), **Nel codice** (a
@@ -35,7 +39,8 @@ zsh StockBotAcademy/build.sh
 This installs `~/Desktop/Stock Bot + RAG + LLM.app`. An app already there, or the old Stock Bot Academy, is moved to
 `~/Library/Application Support/Stock Bot Academy/sostituite` and never deleted. Add `--local` to build only in `build/`.
 
-`web/app.js` is included, so Node is needed only to change the lessons: run `npm install` in this folder, then build.
+`web/app.js` is included, so Node is needed only to change the lessons: run `npm ci` in this folder, then build.
+`package-lock.json` pins the dependency versions used to generate the bundle.
 
 Keys: arrows or space to move, 1–9 and 0 for the first ten chapters, A to replay a step, R to reset the camera, Q for the notebook.
 

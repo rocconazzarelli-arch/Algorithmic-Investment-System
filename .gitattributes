@@ -1,0 +1,6 @@
+# Generated assets retain third-party shader/license whitespace verbatim.
+StockBotAcademy/web/app.js -whitespace linguist-generated=true
+StockBotAcademy/web/katex.css linguist-vendored=true
+StockBotAcademy/web/fonts/* linguist-vendored=true
+StockBotAcademy/GUST-FONT-LICENSE.txt -whitespace
+StockBotAcademy/LPPL-1.3c.txt -whitespace

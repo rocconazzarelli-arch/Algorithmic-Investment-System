@@ -30,6 +30,11 @@ bot_data/
 bot_data_live/
 bot_data_debug/
 bot_data_paper/
+**/execution_tests/
+**/scheduled-tests/
+operations/reports/
+operations/live-smoke-*
+operations/units-live-smoke-*/
 
 # Logs and generated state
 *.log

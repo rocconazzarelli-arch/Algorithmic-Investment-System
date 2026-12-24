@@ -60,3 +60,5 @@ SOFTWARE.
 
 A subset of Latin Modern Roman by GUST e-foundry, renamed because it was modified. Distributed under the
 [GUST Font License](https://www.gust.org.pl/projects/e-foundry/licenses), which is based on the LaTeX Project Public License.
+The full licence texts are included as [GUST-FONT-LICENSE.txt](GUST-FONT-LICENSE.txt) and
+[LPPL-1.3c.txt](LPPL-1.3c.txt), and are copied into the macOS app's Resources folder.
