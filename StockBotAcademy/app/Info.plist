@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Stock Bot + RAG + LLM</string>
+	<key>CFBundleDisplayName</key><string>Stock Bot + RAG + LLM</string>
+	<key>CFBundleExecutable</key><string>StockBotRAGLLM</string>
+	<!-- Kept from version 1.0: notes and progress are stored under this name. -->
+	<key>CFBundleIdentifier</key><string>local.rocco.stockbot.academy</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>2.0</string>
+	<key>CFBundleVersion</key><string>2</string>
+	<key>CFBundleDevelopmentRegion</key><string>it</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.education</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>Lezioni offline · nessuna credenziale · nessun ordine. Ispirata alle spiegazioni visive di 3Blue1Brown, senza alcuna affiliazione.</string>
+</dict>
+</plist>

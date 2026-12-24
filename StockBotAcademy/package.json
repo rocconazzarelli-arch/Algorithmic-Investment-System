@@ -1,0 +1,8 @@
+{
+  "name": "stock-bot-rag-llm",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "esbuild": "^0.28.2", "katex": "^0.19.1", "three": "^0.187.0" }
+}

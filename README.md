@@ -60,8 +60,8 @@ sends orders. Build and setup: [StockBotApp/README.md](StockBotApp/README.md).
 
 ### Learn the system
 
-[Stock Bot Academy](StockBotAcademy/README.md) is a separate offline macOS app with eleven Italian lessons,
-interactive mathematical illustrations, quizzes, saved progress and a personal notebook. It explains the actual
+[Stock Bot + RAG + LLM](StockBotAcademy/README.md) is a separate offline macOS app with eleven Italian lessons,
+animated mathematical illustrations, quizzes, saved progress and a personal notebook. It explains the actual
 v6.2 strategy and its limits using synthetic examples; it never accesses credentials or sends orders.
 Build with `zsh StockBotAcademy/build.sh` to install it on the Desktop.
 

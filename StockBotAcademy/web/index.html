@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Bot + RAG + LLM</title>
+<link rel="stylesheet" href="katex.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="loading">
+<canvas id="stage" aria-label="Scena in 3D"></canvas>
+<header id="bar">
+  <nav id="chapters" aria-label="Capitoli"></nav>
+  <div id="tools">
+    <button id="done" aria-pressed="false" title="Segna il capitolo come studiato"><i></i><span></span></button>
+    <button id="open-book" aria-expanded="false" title="Apri il quaderno (Q)">Quaderno</button>
+  </div>
+</header>
+<main id="text">
+  <nav id="modes" aria-label="Modalità di studio"></nav>
+  <h1 id="title"></h1>
+  <div id="body"></div>
+  <div id="controls"></div>
+  <footer>
+    <button id="back">Indietro</button>
+    <button id="next">Avanti</button>
+    <span id="count"></span>
+    <button id="again" title="Rivedi l’animazione (A)">Rivedi</button>
+  </footer>
+</main>
+<p id="fine">Dati simulati. Materiale educativo, non un consiglio d’investimento.</p>
+<div id="board" hidden></div>
+<div id="math" aria-live="off"><div class="eq"></div><div class="sub"></div></div>
+<div id="tip" role="tooltip" hidden></div>
+<aside id="book" aria-label="Il mio quaderno" inert>
+  <h2>Il mio quaderno</h2>
+  <label for="note" id="book-chapter"></label>
+  <textarea id="note" placeholder="Spiega questo concetto con parole tue…"></textarea>
+  <p class="saved">Salvato su questo Mac</p>
+  <div class="row"><button class="btn" id="export">Esporta i miei appunti</button><button class="btn" id="close-book">Chiudi</button></div>
+  <div class="about"><p id="edition"></p><p id="disclaimer"></p></div>
+</aside>
+<div id="loader"><p>Stock Bot + RAG + LLM</p><div><i></i></div><span>Preparo 61 titoli inventati</span></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
