@@ -1,28 +1,10 @@
-<div align="center">
-
-<img src="StockBotApp/Assets/StockBotIcon.png" alt="Stock Bot — portfolio app icon" width="100">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.svg"><img src="docs/cover-light.svg" alt="Two and a half years of an invented market: price above, allocation to core fund, strongest stocks, bonds, gold and cash below" width="100%"></picture>
 
 # Algorithmic Investment System
-
-**Invest with a process. Understand every decision.**
-
-Long-term quantitative investing · Evidence-based news research · Native macOS apps
-
-[The strategy](#strategy) &nbsp; / &nbsp; [LLM + RAG](#llm--rag) &nbsp; / &nbsp; [Desktop apps](#desktop-apps) &nbsp; / &nbsp; [Get started](#get-started)
-
-</div>
-
----
 
 A long-term investment bot for a real Alpaca account, a portfolio dashboard, and an interactive app to learn how
 the system works. The strategy evaluates completed daily bars, holds a few strong stocks around a core fund
 while the trend is up, and moves to bonds, gold and cash when it is not.
-
-| Invest | Investigate | Understand |
-| :--- | :--- | :--- |
-| **Quantitative strategy** | **LLM + RAG reviewer** | **Two macOS apps** |
-| Trend, momentum, validated predictions and portfolio risk limits. | Recent news, retrieved evidence, structured decisions and checked citation IDs. | A read-only portfolio dashboard and eleven animated lessons in Italian. |
-| [Explore the logic ↓](#strategy) | [Follow the evidence ↓](#llm--rag) | [See the apps ↓](#desktop-apps) |
 
 > [!WARNING]
 > This software can send real orders. No strategy guarantees a profit: trend, momentum and statistical models can
@@ -30,20 +12,9 @@ while the trend is up, and moves to bonds, gold and cash when it is not.
 
 ## From market data to a reconciled position
 
-```mermaid
-flowchart LR
-    A["Discover<br/>Refresh the watchlist"] --> B["Evaluate<br/>Trend · momentum · model"]
-    B --> C["Allocate<br/>Regime · cash · volatility"]
-    C --> D["Review<br/>News evidence + LLM"]
-    D --> E["Execute<br/>Save intent · submit once"]
-    E --> F["Reconcile<br/>Fills + actual holdings"]
-    classDef data fill:#13283e,stroke:#599ed7,color:#e7f2ff
-    classDef model fill:#29213c,stroke:#aa8bd9,color:#f0e8ff
-    classDef check fill:#30291b,stroke:#c6a657,color:#fff1cf
-    class A,B data
-    class D model
-    class C,E,F check
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/gates-dark.svg"><img src="docs/gates-light.svg" alt="Dots standing for instruments: 173 seen, 61 monitored, 25 with a healthy trend and acceptable risk, 23 suited to the regime, 4 chosen" width="100%"></picture>
+
+*One session of an invented market. Of 173 instruments, four reach the portfolio.*
 
 The model contributes to a ranking; the news reviewer can block new buying. An order is complete only after
 the broker confirms its execution and the holdings match the intended target.
@@ -52,16 +23,12 @@ the broker confirms its execution and the holdings match the intended target.
 
 ### See how it reacts
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.svg"><img src="docs/cover-light.svg" alt="Two and a half years of an invented market: price above, allocation to core fund, strongest stocks, bonds, gold and cash below" width="100%"></picture>
-
-*Synthetic market · Simulated execution · An illustration of behaviour, not a return forecast.*
-
-The animation runs the real bot, unchanged, on an **invented market** with a simulated broker. It shows how the
+The animation at the top of the page runs the real bot, unchanged, on an **invented market** with a simulated broker. It shows how the
 strategy behaves, not what it would earn. No account and no network are needed:
 
 ```bash
 pip install -r requirements.txt
-python simulate.py              # the animation above
+python simulate.py              # the run at the top
 python simulate.py --seed 4     # another market
 ```
 
@@ -80,6 +47,13 @@ The bot does not trade within the day. It uses only completed daily bars, with a
 
 Manual holdings outside the managed universe are left untouched. A manual position on a target ticker blocks the plan.
 
+### The calmer, the larger
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/weights-dark.svg"><img src="docs/weights-light.svg" alt="Four invented stocks with one year of prices, their volatility and their weight: 11% volatility gets a weight of 25%, 33% gets 9%, and 46% stays in cash" width="100%"></picture>
+
+Weights follow the inverse of volatility. Here the four stocks move 25% a year on average, above the 15% target, so the
+bot invests 54% and leaves the rest in cash.
+
 ### A watchlist that renews itself
 
 Every session the bot merges Alpaca's 100 most traded stocks by volume with the 100 most traded by number of trades.
@@ -94,15 +68,11 @@ For each symbol, a logistic model estimates the probability of a return above 2%
 momentum, distance from the averages, volatility, drawdown and relative volume. Training and validation use three expanding walk-forward folds, purging overlapping 63-session labels and adding a five-session gap. Scalers and baselines are fit on each training fold only, and the model is ignored when its AUC or Brier score misses the minimum. Even when valid, it counts for 10%
 of the ranking and cannot rescue a stock that fails the trend and risk filters.
 
-```mermaid
-flowchart LR
-    A["Daily features<br/>Momentum · trend · risk"] --> C["Construct each fold<br/>Purge overlapping targets + gap"]
-    C --> B["Training only<br/>Fit scaler + logistic model"]
-    B --> D["Future validation<br/>Three expanding folds"]
-    D --> E{"AUC + Brier<br/>acceptable?"}
-    E -->|Yes| F["Use prediction<br/>10% of ranking"]
-    E -->|No| G["Ignore prediction"]
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/folds-dark.svg"><img src="docs/folds-light.svg" alt="Three training windows of 532, 732 and 932 days, each followed by 68 unused days and a test of 200 days, with scores 0.89, 0.94 and 0.97" width="100%"></picture>
+
+Each test comes after the days the model learned from, with a gap in between, so that no answer leaks into the training.
+The score is the AUC: 0.5 is chance, 1 is perfect. These prices are invented, so the scores say nothing about real
+markets.
 
 *Validation scores do not establish profitability.*
 
@@ -123,9 +93,9 @@ animated mathematical illustrations, quizzes, saved progress and a personal note
 v6.2 strategy and its limits using synthetic examples; it never accesses credentials or sends orders.
 Build with `zsh StockBotAcademy/build.sh` to install it on the Desktop.
 
-<a href="docs/screenshots/academy-ranking.jpg"><img src="docs/screenshots/academy-ranking.jpg" alt="Actual educational app: blue momentum contributions, white risk contributions and violet model contributions build each candidate's ranking" width="100%"></a>
+<a href="StockBotAcademy/README.md"><img src="StockBotAcademy/docs/app.webp" alt="The app moving through four lessons: the choice of the stocks, the training windows, the ranking of the news and the training of the model" width="100%"></a>
 
-*A working lesson on ranking: change a model percentile and watch the candidates reorder. All data are synthetic.*
+*Four of the eleven chapters, recorded from the app. Every price and company is invented.*
 
 | Follow the portfolio | Learn the algorithm |
 | :--- | :--- |
@@ -186,19 +156,7 @@ behaviour; they are not a performance backtest or a guarantee of successful real
 
 ## Execution and reconciliation
 
-```mermaid
-stateDiagram-v2
-    [*] --> IntentSaved
-    IntentSaved --> Submitted: deterministic client order ID
-    Submitted --> Pending: accepted or partial fill
-    Pending --> Filled: positive quantity and price
-    Filled --> Reconciled: actual holdings match target
-    Reconciled --> [*]
-    Submitted --> NeedsReview: uncertain transmission
-    Pending --> NeedsReview: timeout or terminal failure
-    Filled --> NeedsReview: holdings mismatch
-    NeedsReview --> Pending: query original order and reconcile
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/orders-dark.svg"><img src="docs/orders-light.svg" alt="An order is saved, sent once with its own ID, filled and reconciled with the holdings. When something is uncertain it goes to review: the broker is asked first and nothing is sent again" width="100%"></picture>
 
 *Simplified lifecycle. Uncertain or failed plans suspend new plans and require reconciliation; they are not blindly resubmitted.*
 
@@ -219,20 +177,12 @@ validation labels remain dependent, so the scores are not confidence intervals.
 
 The quantitative strategy proposes an allocation. A separate reviewer checks recent evidence before new buying.
 
-```mermaid
-flowchart TD
-    A["Alpaca news<br/>Last 14 days"] --> B["Filter timestamps + ticker<br/>Chunk and index in SQLite FTS5"]
-    B --> C["BM25 retrieval<br/>Up to six distinct article URLs"]
-    C --> D["OpenAI Responses<br/>Evidence in · strict JSON out"]
-    D --> E{"Validate structure<br/>and citation IDs"}
-    E -->|allow| F["Remove research veto<br/>All quantitative checks still apply"]
-    E -->|avoid or abstain| G["Block new buying<br/>Keep blocked capital in cash"]
-    E -->|Error or insufficient evidence| G
-    classDef evidence fill:#13283e,stroke:#599ed7,color:#e7f2ff
-    classDef model fill:#29213c,stroke:#aa8bd9,color:#f0e8ff
-    class A,B,C evidence
-    class D model
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/evidence-dark.svg"><img src="docs/evidence-light.svg" alt="Twelve invented articles ranked by BM25: six match words such as earnings, debt or lawsuit and are kept; the others match no word, are older than 14 days or concern another company" width="100%"></picture>
+
+*Twelve invented articles about one company. Only those above the line reach the model.*
+
+The answer can only hold back. `allow` removes the research veto while every quantitative check still applies; `avoid`,
+`abstain` or an error block new buying and keep that capital in cash.
 
 <details>
 <summary><strong>See the research lesson inside the educational app</strong></summary>

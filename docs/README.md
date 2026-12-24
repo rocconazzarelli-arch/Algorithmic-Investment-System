@@ -1,12 +1,16 @@
 # Documentation visuals
 
-The root README uses GitHub's native Mermaid rendering for the system pipeline, purged model validation,
-order lifecycle and LLM + RAG review. Diagram sources live beside their explanations in `../README.md`.
+Every picture comes in a dark and a light version and moves on its own, without scripts. `gates`, `weights`, `folds` and
+`evidence` are drawn from the numbers that the educational app computes on its invented market (`StockBotAcademy/src/model`).
+`orders` shows the life of an order and contains no data.
 
 `cover-dark.svg` and `cover-light.svg` illustrate the strategy on an invented market with simulated execution.
 They are not real account results, a historical performance backtest or a forecast.
 
-## Educational app screenshots
+## Educational app
+
+`../StockBotAcademy/docs/app.webp` records four lessons of the app frame by frame; `../StockBotAcademy/docs/cover-*.svg`
+redraws the training of the model, with the 1,200 days and the weights of the lesson.
 
 `screenshots/academy-ranking.jpg` and `screenshots/academy-research.jpg` are actual WKWebView snapshots of the
 offline Stock Bot + RAG + LLM app. They show its fixed-seed synthetic market and a hand-written example of an

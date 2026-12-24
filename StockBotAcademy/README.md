@@ -1,3 +1,5 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.svg"><img src="docs/cover-light.svg" alt="1,200 days of an invented stock spread along a logistic curve while the model learns to tell the days before a rise from the others" width="100%"></picture>
+
 # Stock Bot + RAG + LLM
 
 An offline macOS app that explains Stock Bot v6.2 with moving mathematics. Eleven chapters in Italian follow one
@@ -5,19 +7,25 @@ decision from the first list of companies to the confirmed order: discovery, tre
 regression, purged walk-forward validation, position sizing, news retrieval (RAG) with an LLM reviewer, order
 reconciliation and running time.
 
+The picture above comes from the chapter on prediction. Each dot is a day of an invented stock, green if the price rose
+by more than 2% in the next 63 sessions. The model starts by giving every day the same chance, then separates them in
+500 steps.
+
 It replaces Stock Bot Academy 1.0. The lessons, code excerpts, questions, notebook and saved progress are the same;
 the drawings are new.
 
-<img src="../docs/screenshots/academy-ranking.jpg" alt="The actual ranking lesson: weighted blue, white and violet contributions form the score for each synthetic candidate" width="100%">
-
-*Move a model percentile to see the ranking change. Every instrument and value in this preview is synthetic.*
-
 ## What it shows
+
+<img src="docs/app.webp" alt="The app moving through four lessons: the choice of the stocks, the training windows, the ranking of the news and the training of the model" width="100%">
 
 Each chapter has three parts: **Capire** (3 or 4 steps, each with one idea and something to move), **Nel codice** (a
 short excerpt of the strategy) and **Mettiti alla prova** (one question). Colours keep one meaning everywhere: blue is
 observed data, green passes, red is stopped or at risk, gold is a threshold or what you are moving, violet is an
 average or an estimate.
+
+<img src="../docs/screenshots/academy-ranking.jpg" alt="The actual ranking lesson: weighted blue, white and violet contributions form the score for each synthetic candidate" width="100%">
+
+*Move a model percentile to see the ranking change. Every instrument and value in this preview is synthetic.*
 
 Nothing on screen is drawn by hand to look right. The app contains one invented market, 61 instruments over 1,515
 sessions from a fixed seed, and a JavaScript port of the strategy that runs on it: the averages, the 500 steps of
