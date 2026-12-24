@@ -58,6 +58,13 @@ A SwiftUI dashboard with an interactive chart of the capital, the positions with
 and the next market opening or closing. It reads the account every 60 seconds with GET requests only, and never
 sends orders. Build and setup: [StockBotApp/README.md](StockBotApp/README.md).
 
+### Learn the system
+
+[Stock Bot Academy](StockBotAcademy/README.md) is a separate offline macOS app with eleven Italian lessons,
+interactive mathematical illustrations, quizzes, saved progress and a personal notebook. It explains the actual
+v6.2 strategy and its limits using synthetic examples; it never accesses credentials or sends orders.
+Build with `zsh StockBotAcademy/build.sh` to install it on the Desktop.
+
 ## Run it on a real account
 
 The bot refuses paper accounts and generic credentials. Both switches and the live keys are required in `.env`:
@@ -125,13 +132,17 @@ Configure the PRIVATE environment file before enabling:
 RESEARCH_ENABLED=true
 OPENAI_API_KEY=...
 OPENAI_RESEARCH_MODEL=...
+OPENAI_RESEARCH_REASONING_EFFORT=
 RESEARCH_MAX_CALLS_PER_DAY=4
 ```
 
 Choose a model supporting Responses and structured outputs. No paid request occurs until all three settings
 are present. The persisted budget counts attempts including timeouts: four calls/day by default, not a dollar
 spending cap. Output is bounded to 650 tokens and reports are cached for six hours. Reports preserve evidence,
-timestamps, citations and model ID in ignored runtime data. Test responses are mocked; live LLM integration
+timestamps, citations, model/response IDs and provider token usage in ignored runtime data. Optional reasoning
+effort must be supported by the selected model; for `gpt-6-luna`, `none` reserves the small output budget for
+the JSON answer. Changing the effort invalidates cached reports. An exhausted API credit balance is a provider
+failure and does not permit new buying. Test responses are mocked; live LLM integration
 requires valid credentials and a separate read-only smoke check.
 
 References: [Alpaca order lifecycle](https://docs.alpaca.markets/us/docs/orders-at-alpaca),
