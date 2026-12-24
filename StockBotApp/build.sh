@@ -35,7 +35,7 @@ for spec in $icon_specs; do
   /usr/bin/sips -z "$size" "$size" "$ICON_SOURCE" --out "$ICONSET/$name" >/dev/null
 done
 
-/usr/bin/iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/StockBot.icns"
+/usr/bin/iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/StockBotMarket.icns"
 
 xcrun swiftc \
   -parse-as-library \

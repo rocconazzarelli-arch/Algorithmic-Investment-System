@@ -9,7 +9,7 @@
     <key>CFBundleExecutable</key>
     <string>StockBot</string>
     <key>CFBundleIconFile</key>
-    <string>StockBot.icns</string>
+    <string>StockBotMarket.icns</string>
     <key>CFBundleIdentifier</key>
     <string>local.rocco.stockbot</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -21,7 +21,7 @@
     <key>CFBundleShortVersionString</key>
     <string>1.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.finance</string>
     <key>LSMinimumSystemVersion</key>
