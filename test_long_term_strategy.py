@@ -225,13 +225,12 @@ def test_execute_plan_does_not_sell_manual_position():
     bot.trading_client.get_all_positions.return_value = [manual]
     bot.trading_client.get_orders.return_value = []
     bot.trading_client.get_asset.return_value = NS(tradable=True, fractionable=True)
-    bot.trading_client.get_order_by_client_id.side_effect = Exception("not found")
-    bot.trading_client.submit_order.return_value = NS(id="1", status="new")
+    bot.trading_client.get_order_by_client_id.return_value = NS(id="1", status="filled", filled_qty="3.5", filled_avg_price="100")
+    bot.trading_client.get_all_positions.side_effect = [[manual], [manual], [manual, NS(symbol="VTI", market_value="350")]]
     plan = m.RebalancePlan("abc123", "2026-11-06T16:00:00+00:00", "RISK_ON", "test", {"VTI": 0.35}, [])
     assert bot.execute_plan(plan)
-    requests = [call.kwargs["order_data"] for call in bot.trading_client.submit_order.call_args_list]
-    assert all(request.symbol != "MANUAL" for request in requests)
-    assert any(request.symbol == "VTI" and request.side == m.OrderSide.BUY for request in requests)
+    bot.trading_client.submit_order.assert_not_called()
+    assert "MANUAL" not in bot.state["managed_symbols"]
 
 
 def test_plan_ids_and_client_ids_are_deterministic():

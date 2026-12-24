@@ -9,6 +9,7 @@ si deteriora. Non fa intraday e nessuna logica garantisce rendimenti futuri.
 from __future__ import annotations
 
 import csv
+import fcntl
 import hashlib
 import http.client
 import json
@@ -34,6 +35,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from alpaca.common.enums import Sort
+from alpaca.common.exceptions import APIError
+from research_rag import ResearchGate
 from alpaca.data.enums import Adjustment, DataFeed
 from alpaca.data.enums import MostActivesBy
 from alpaca.data.historical.screener import ScreenerClient
@@ -46,7 +49,7 @@ from alpaca.trading.requests import GetAssetsRequest, GetOrdersRequest, MarketOr
 
 
 BOT_DISPLAY_NAME = "LONGTERM BOT"
-BOT_VERSION = "v6.1-dynamic-universe-live"
+BOT_VERSION = "v6.2-purged-validation-reconciled-orders-rag"
 NEW_YORK = ZoneInfo("America/New_York")
 
 
@@ -232,6 +235,8 @@ class LongTermInvestmentBot:
         self.screener_client = ScreenerClient(key, secret)
         self.feed = self._feed()
         self.state = self._load_state()
+        self.research = ResearchGate(DATA_DIR / "research")
+        self.daily_returns = {}
         self.current_satellite_universe = list(SATELLITE_UNIVERSE)
         self.running = True
         logger.info(
@@ -267,6 +272,8 @@ class LongTermInvestmentBot:
             "dynamic_watchlist": {},
             "last_discovery_date": "",
             "pending_plan": None,
+            "order_journal": {},
+            "plan_execution": None,
             "completed_plan_ids": [],
             "last_error_notice_at": "",
         }
@@ -303,7 +310,7 @@ class LongTermInvestmentBot:
                 raise ValueError("state non valido")
             state.update({key: raw[key] for key in state if key in raw})
         except Exception as exc:
-            logger.error("State illeggibile, parto con state nuovo: %s", exc)
+            raise RuntimeError("State illeggibile: avvio bloccato per non perdere ordini o proprieta delle posizioni") from exc
         return state
 
     def _save_state(self) -> None:
@@ -514,9 +521,7 @@ class LongTermInvestmentBot:
         negatives = len(y) - positives
         if positives == 0 or negatives == 0:
             return float("nan")
-        order = np.argsort(probabilities)
-        ranks = np.empty(len(probabilities), dtype=float)
-        ranks[order] = np.arange(1, len(probabilities) + 1, dtype=float)
+        ranks = pd.Series(probabilities).rank(method="average").to_numpy()
         return float((ranks[y == 1].sum() - positives * (positives + 1) / 2) / (positives * negatives))
 
     def _long_horizon_prediction(self, frame: pd.DataFrame) -> Prediction:
@@ -531,25 +536,30 @@ class LongTermInvestmentBot:
             return Prediction(samples=len(labeled))
         x_all = labeled.drop(columns="target").to_numpy(dtype=float)
         y_all = labeled["target"].to_numpy(dtype=float)
-        split = int(len(labeled) * (1.0 - float(P["ml_validation_fraction"])))
-        split = min(max(split, minimum // 2), len(labeled) - 80)
-        x_train, x_valid = x_all[:split], x_all[split:]
-        y_train, y_valid = y_all[:split], y_all[split:]
-        if len(np.unique(y_train)) < 2 or len(np.unique(y_valid)) < 2:
+        positions = frame.index.get_indexer(labeled.index)
+        folds = self._purged_folds(positions, horizon)
+        metrics = []
+        for train, validation in folds:
+            x_train, x_valid = x_all[train], x_all[validation]
+            y_train, y_valid = y_all[train], y_all[validation]
+            if len(np.unique(y_train)) < 2 or len(np.unique(y_valid)) < 2:
+                continue
+            mean, std = x_train.mean(axis=0), x_train.std(axis=0)
+            std[std < 1e-9] = 1.0
+            weights = self._fit_logistic((x_train - mean) / std, y_train)
+            probabilities = self._sigmoid(np.column_stack([np.ones(len(x_valid)), (x_valid - mean) / std]) @ weights)
+            base_probability = float(np.clip(y_train.mean(), 0.01, 0.99))
+            metrics.append((self._auc(y_valid.astype(int), probabilities),
+                            float(np.mean((probabilities - y_valid) ** 2)),
+                            float(np.mean((base_probability - y_valid) ** 2))))
+        if len(metrics) != 3:
             return Prediction(samples=len(labeled))
-        mean, std = x_train.mean(axis=0), x_train.std(axis=0)
-        std[std < 1e-9] = 1.0
-        weights = self._fit_logistic((x_train - mean) / std, y_train)
-        valid_aug = np.column_stack([np.ones(len(x_valid)), (x_valid - mean) / std])
-        probabilities = self._sigmoid(valid_aug @ weights)
-        auc = self._auc(y_valid.astype(int), probabilities)
-        brier = float(np.mean((probabilities - y_valid) ** 2))
-        base_probability = float(np.clip(y_train.mean(), 0.01, 0.99))
-        baseline_brier = float(np.mean((base_probability - y_valid) ** 2))
+        auc, brier, baseline_brier = np.mean(metrics, axis=0).tolist()
         valid = (
             math.isfinite(auc)
             and auc >= float(P["ml_minimum_auc"])
             and baseline_brier - brier >= float(P["ml_minimum_brier_gain"])
+            and all(a >= 0.5 and b <= baseline for a, b, baseline in metrics)
         )
         if not valid:
             return Prediction(0.5, False, auc, brier, baseline_brier, len(labeled))
@@ -560,6 +570,26 @@ class LongTermInvestmentBot:
         current_aug = np.r_[1.0, (current - full_mean) / full_std]
         probability = float(self._sigmoid(np.array([current_aug @ full_weights]))[0])
         return Prediction(probability, True, auc, brier, baseline_brier, len(labeled))
+
+    @staticmethod
+    def _purged_folds(positions: np.ndarray, horizon: int) -> list[tuple[np.ndarray, np.ndarray]]:
+        """Expanding training; purge labels crossing validation, plus 5-session gap.
+
+        Each validation window is untouched by its own model/scaler. Overlapping
+        validation labels remain dependent: metrics are not confidence intervals.
+        """
+        width = max(80, len(positions) // 6)
+        start = len(positions) - 3 * width
+        folds = []
+        for begin in range(start, len(positions), width):
+            if begin < 0:
+                return []
+            train = np.flatnonzero(positions + horizon + 5 < positions[begin])
+            validation = np.arange(begin, min(begin + width, len(positions)))
+            if len(train) < 250 or len(validation) < 80:
+                return []
+            folds.append((train, validation))
+        return folds
 
     def _candidate(self, symbol: str, frame: pd.DataFrame) -> Candidate | None:
         if len(frame) < int(P["minimum_daily_bars"]):
@@ -633,6 +663,9 @@ class LongTermInvestmentBot:
             frame = self._daily_bars(symbol)
             if frame is None:
                 continue
+            if not hasattr(self, "daily_returns"):
+                self.daily_returns = {}
+            self.daily_returns[symbol] = frame["close"].pct_change().tail(252)
             candidate = self._candidate(symbol, frame)
             if candidate is not None:
                 candidates[symbol] = candidate
@@ -720,7 +753,17 @@ class LongTermInvestmentBot:
         average_volatility = float(np.mean([candidate.volatility for candidate in selected]))
         scale = min(1.0, float(P["target_portfolio_volatility"]) / max(average_volatility, 0.01))
         invested = min(base_fraction * scale, 1.0 - float(P["cash_reserve_fraction"]))
-        return self._capped_inverse_vol_weights(selected, invested)
+        targets = self._capped_inverse_vol_weights(selected, invested)
+        returns = getattr(self, "daily_returns", {})
+        if targets and all(symbol in returns for symbol in targets):
+            aligned = pd.DataFrame({s: returns[s] for s in targets}).dropna()
+            if len(aligned) >= 126:
+                w = np.array(list(targets.values()))
+                covariance = aligned.cov().to_numpy() * 252
+                portfolio_volatility = math.sqrt(max(float(w @ covariance @ w), 0))
+                reduction = min(1.0, float(P["target_portfolio_volatility"]) / max(portfolio_volatility, 1e-9))
+                targets = {s: w * reduction for s, w in targets.items()}
+        return targets
 
     def _weakness_event(self, candidates: dict[str, Candidate]) -> bool:
         counts = dict(self.state.get("weakness_counts") or {})
@@ -774,13 +817,21 @@ class LongTermInvestmentBot:
 
     def _submit_market(self, symbol: str, side: OrderSide, *, plan_id: str, qty: float | None = None, notional: float | None = None) -> bool:
         client_id = self._client_id(plan_id, side.value, symbol)
+        journal = self.state.setdefault("order_journal", {})
+        entry = journal.setdefault(client_id, {"symbol": symbol, "side": side.value, "qty": qty, "notional": notional, "attempted": False})
         try:
             existing = self.trading_client.get_order_by_client_id(client_id)
             if existing is not None:
-                logger.info("%s: ordine gia' presente client_id=%s", symbol, client_id)
-                return True
-        except Exception:
-            pass
+                return self._confirm_order(existing, entry)
+        except APIError as exc:
+            if exc.status_code != 404 or entry["attempted"]:
+                logger.error("Ordine non riconciliato %s: %s", client_id, exc)
+                return False
+        except Exception as exc:
+            logger.error("Lookup ordine fallito %s: %s", client_id, exc)
+            return False
+        if entry["attempted"]:
+            return False
         request = MarketOrderRequest(
             symbol=symbol,
             side=side,
@@ -790,89 +841,127 @@ class LongTermInvestmentBot:
             client_order_id=client_id,
         )
         try:
+            # Persist BEFORE sending: a timeout/restart must never trigger a blind resend.
+            entry["attempted"] = True
+            self._save_state()
             order = self.trading_client.submit_order(order_data=request)
             logger.info(
                 "ORDER %s %s | qty=%s notional=%s | id=%s status=%s",
                 side.value.upper(), symbol, qty, notional,
                 getattr(order, "id", ""), getattr(order, "status", ""),
             )
-            return True
+            return self._confirm_order(order, entry)
         except Exception as exc:
             logger.error("%s %s non inviato: %s", side.value, symbol, exc)
             return False
 
-    def _wait_orders(self, timeout: int = 30) -> None:
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if not self._open_orders():
-                return
-            time.sleep(2)
+    def _confirm_order(self, order: Any, entry: dict[str, Any]) -> bool:
+        status = str(getattr(order.status, "value", order.status))
+        entry.update({"attempted": True, "order_id": str(order.id), "status": status,
+                      "filled_qty": str(getattr(order, "filled_qty", "0")),
+                      "filled_avg_price": str(getattr(order, "filled_avg_price", ""))})
+        self._save_state()
+        return (status == "filled" and self._float(getattr(order, "filled_qty", 0)) > 0
+                and self._float(getattr(order, "filled_avg_price", 0)) > 0)
 
     def execute_plan(self, plan: RebalancePlan) -> bool:
+        if plan.plan_id in self.state.get("completed_plan_ids", []):
+            return True
         account = self.trading_client.get_account()
         if bool(getattr(account, "trading_blocked", False)):
             raise RuntimeError("Account Alpaca trading_blocked=True")
         equity = self._float(getattr(account, "equity", 0))
         if equity <= 0:
             raise RuntimeError("Equity non valida")
+        if not all(math.isfinite(w) and 0 <= w <= float(P["maximum_position_weight"]) + 1e-9 for w in plan.targets.values()):
+            raise RuntimeError("Pesi piano non validi")
+        if sum(plan.targets.values()) > 1 - float(P["cash_reserve_fraction"]) + 1e-9:
+            raise RuntimeError("Riserva liquidita non rispettata nel piano")
         positions = self._positions()
         managed = set(self.state.get("managed_symbols") or [])
         targets = dict(plan.targets)
         scope = managed | set(targets)
+        known_buys = {v["symbol"] for k, v in self.state.get("order_journal", {}).items()
+                      if k.startswith(f"lt-{plan.plan_id[:10]}-") and v.get("side") == "buy" and v.get("attempted")}
+        collisions = (set(positions) & set(targets)) - managed - known_buys
+        if collisions:
+            raise RuntimeError(f"Posizioni manuali sullo stesso ticker: {sorted(collisions)}; piano sospeso")
+
+        execution = self.state.get("plan_execution") or {}
+        if execution.get("plan_id") != plan.plan_id:
+            execution = {"plan_id": plan.plan_id, "equity": equity, "sells": [], "buys": None}
+            self.state["plan_execution"] = execution
+            for symbol in sorted(scope):
+                position = positions.get(symbol)
+                if position and self._float(getattr(position, "qty", 0)) < 0:
+                    raise RuntimeError("Posizione short nel perimetro del piano; richiesta revisione")
+                current = self._float(getattr(position, "market_value", 0)) if position else 0
+                target = equity * float(targets.get(symbol, 0))
+                difference = current - target
+                if difference > max(float(P["minimum_order_notional"]), equity * float(P["rebalance_drift_fraction"])):
+                    price = self._float(getattr(position, "current_price", 0))
+                    qty = self._float(getattr(position, "qty", 0))
+                    if price <= 0:
+                        raise RuntimeError("Prezzo posizione non valido")
+                    execution["sells"].append({"symbol": symbol, "qty": qty if target <= 1 else min(qty, difference / price)})
+            self._save_state()
+        equity = execution["equity"]
 
         open_orders = self._open_orders()
-        symbols_with_orders = {str(getattr(order, "symbol", "")) for order in open_orders}
-        conflicts = sorted(scope & symbols_with_orders)
+        own_ids = set(self.state.get("order_journal", {}))
+        conflicts = sorted({str(getattr(o, "symbol", "")) for o in open_orders
+                            if str(getattr(o, "symbol", "")) in scope
+                            and str(getattr(o, "client_order_id", "")) not in own_ids})
         if conflicts:
             raise RuntimeError(f"ordini aperti in conflitto per {conflicts}; nessun ribilanciamento")
 
         all_ok = True
         drift = float(P["rebalance_drift_fraction"])
         minimum = float(P["minimum_order_notional"])
-        for symbol in sorted(scope):
-            position = positions.get(symbol)
-            current_value = abs(self._float(getattr(position, "market_value", 0))) if position else 0.0
-            target_value = equity * float(targets.get(symbol, 0.0))
-            difference = target_value - current_value
-            if difference >= -max(minimum, equity * drift):
-                continue
-            price = self._float(getattr(position, "current_price", 0))
-            current_qty = abs(self._float(getattr(position, "qty", 0)))
-            sell_value = min(current_value, -difference)
-            qty = current_qty if target_value <= minimum else min(current_qty, sell_value / max(price, 1e-9))
-            if qty > 0:
-                all_ok = self._submit_market(symbol, OrderSide.SELL, qty=qty, plan_id=plan.plan_id) and all_ok
-
-        self._wait_orders()
+        for action in execution["sells"]:
+            all_ok = self._submit_market(action["symbol"], OrderSide.SELL, qty=action["qty"], plan_id=plan.plan_id) and all_ok
+        if not all_ok:
+            return False
+        # All sells must be fully filled before calculating any buys.
         account = self.trading_client.get_account()
         positions = self._positions()
-        available_cash = max(0.0, self._float(getattr(account, "cash", 0)) - equity * float(P["cash_reserve_fraction"]))
-        for symbol, target_weight in sorted(targets.items(), key=lambda item: item[1], reverse=True):
-            position = positions.get(symbol)
-            current_value = abs(self._float(getattr(position, "market_value", 0))) if position else 0.0
-            difference = equity * float(target_weight) - current_value
-            if difference <= max(minimum, equity * drift):
-                continue
-            notional = min(difference, available_cash)
-            if notional < minimum:
-                continue
-            if not self._tradable_fractionable(symbol):
-                all_ok = False
-                continue
-            submitted = self._submit_market(symbol, OrderSide.BUY, notional=notional, plan_id=plan.plan_id)
-            all_ok = submitted and all_ok
-            if submitted:
-                available_cash -= notional
-
-        if all_ok:
-            self.state["managed_symbols"] = sorted(set(targets))
-            self.state["last_rebalance_month"] = self.now_utc().astimezone(NEW_YORK).strftime("%Y-%m")
-            self.state["last_rebalance_at"] = self.now_utc().isoformat()
-            completed = list(self.state.get("completed_plan_ids") or [])
-            self.state["completed_plan_ids"] = (completed + [plan.plan_id])[-50:]
-            self.state["pending_plan"] = None
+        if execution["buys"] is None:
+            available = max(0.0, self._float(getattr(account, "cash", 0)) - equity * float(P["cash_reserve_fraction"]))
+            execution["buys"] = []
+            for symbol, weight in sorted(targets.items(), key=lambda item: item[1], reverse=True):
+                current = self._float(getattr(positions.get(symbol), "market_value", 0))
+                difference = equity * weight - current
+                if difference > max(minimum, equity * drift):
+                    amount = min(difference, available)
+                    if amount < minimum:
+                        execution["blocked"] = "Liquidita insufficiente per completare il piano"
+                        self._save_state()
+                        return False
+                    execution["buys"].append({"symbol": symbol, "notional": amount})
+                    available -= amount
             self._save_state()
-        return all_ok
+        if execution.get("blocked"):
+            return False
+        for action in execution["buys"]:
+            if not self._tradable_fractionable(action["symbol"]):
+                return False
+            all_ok = self._submit_market(action["symbol"], OrderSide.BUY, notional=action["notional"], plan_id=plan.plan_id) and all_ok
+        if not all_ok:
+            return False
+        # Confirm actual broker holdings, not just order acknowledgements.
+        positions = self._positions()
+        for symbol in scope:
+            current_value = self._float(getattr(positions.get(symbol), "market_value", 0))
+            if abs(current_value - equity * targets.get(symbol, 0)) > max(minimum, equity * drift):
+                return False
+        self.state["managed_symbols"] = sorted(s for s in scope if s in positions)
+        self.state["last_rebalance_month"] = self.now_utc().astimezone(NEW_YORK).strftime("%Y-%m")
+        self.state["last_rebalance_at"] = self.now_utc().isoformat()
+        self.state["completed_plan_ids"] = (self.state.get("completed_plan_ids", []) + [plan.plan_id])[-50:]
+        self.state["pending_plan"] = None
+        self.state["plan_execution"] = None
+        self._save_state()
+        return True
 
     def _record_decision(self, plan: RebalancePlan, executed: bool) -> None:
         new_file = not DECISION_FILE.exists()
@@ -923,6 +1012,13 @@ class LongTermInvestmentBot:
         if not allowed:
             logger.info("Nessuna valutazione: %s.", window_reason)
             return
+        if self.state.get("pending_plan"):
+            plan = RebalancePlan(**self.state["pending_plan"])
+            completed = self.execute_plan(plan)
+            self._record_decision(plan, completed)
+            if not completed:
+                logger.warning("Piano %s ancora non riconciliato; nuovi piani sospesi", plan.plan_id)
+            return
         today_ny = self.now_utc().astimezone(NEW_YORK).date().isoformat()
         if self.state.get("last_daily_evaluation_date") == today_ny:
             return
@@ -950,6 +1046,18 @@ class LongTermInvestmentBot:
             return
 
         targets = self.build_targets(candidates, regime)
+        # Research can veto additions, never override quantitative limits or force a sale.
+        positions = self._positions()
+        equity = self._float(getattr(account, "equity", 0))
+        research = getattr(self, "research", None)
+        for symbol in list(targets):
+            current_weight = self._float(getattr(positions.get(symbol), "market_value", 0)) / max(equity, 1e-9)
+            if targets[symbol] > current_weight and research is not None:
+                report = research.evaluate(symbol)
+                logger.info("Research %s: %s (%s)", symbol, report["decision"], report["reason"])
+                if report["decision"] != "allow":
+                    targets[symbol] = min(current_weight, targets[symbol])
+        targets = {s: w for s, w in targets.items() if w > 0}
         plan = self.create_plan(candidates, regime, reason, targets)
         self.state["pending_plan"] = asdict(plan)
         self._save_state()
@@ -988,6 +1096,12 @@ ResearchLiveBot = LongTermInvestmentBot
 
 
 def main() -> None:
+    # One writer per runtime directory. The descriptor stays alive for the process.
+    lock = (DATA_DIR / "bot.lock").open("a")
+    try:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        raise RuntimeError("Un altro bot usa gia questa directory di stato") from exc
     bot = LongTermInvestmentBot()
     signal.signal(signal.SIGTERM, bot.stop)
     signal.signal(signal.SIGINT, bot.stop)

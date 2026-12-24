@@ -10,7 +10,7 @@ la sua allocazione e l'andamento del capitale.
 > Il software può inviare ordini reali. Nessuna strategia garantisce profitto:
 > trend, momentum e modelli statistici possono fallire e il capitale può diminuire.
 
-## Strategia v6.1
+## Strategia v6.2
 
 La versione corrente non effettua trading intraday. Utilizza esclusivamente
 barre giornaliere completate e applica un processo core-satellite:
@@ -48,9 +48,77 @@ registrati nel proprio state o inclusi nel nuovo target.
 Per ciascun simbolo il modello stima la probabilità di un rendimento superiore
 al 2% nelle successive 63 sedute. Le feature comprendono momentum, distanza
 dalle medie, volatilità, drawdown e volume relativo. Il training e la validazione
-sono separati temporalmente; il modello viene ignorato se AUC e Brier score non
+usano tre finestre walk-forward con training crescente, rimozione dei campioni
+con target sovrapposto alla validazione e ulteriori cinque sedute di separazione.
+Normalizzazione e baseline vengono stimate sul solo training di ciascuna finestra.
+Il modello viene ignorato se AUC e Brier score non
 superano le soglie minime. Anche quando valido pesa soltanto il 10% del ranking e
 non può rendere acquistabile un titolo che non supera i filtri di trend e rischio.
+
+Le label a 63 sedute nella validazione restano correlate: le metriche non sono
+intervalli di confidenza, un backtest economico o una dimostrazione di profitto.
+L'AUC gestisce correttamente le probabilità a pari merito. Nessuna ricerca di
+iperparametri sulla validazione è eseguita.
+
+## Ordini riconciliati e recupero dei piani
+
+Un journal persistente registra gli intenti PRIMA della trasmissione al broker.
+Il piano viene completato solo con ordini `filled`, quantità/prezzo eseguiti
+positivi e posizioni effettive entro la tolleranza del target. Le vendite devono
+essere completamente eseguite prima di preparare gli acquisti. Un ordine accettato,
+parziale, rifiutato, cancellato o scaduto non completa il piano.
+
+Ogni ciclo successivo riprende lo stesso piano, anche dopo un riavvio e prima
+del blocco della valutazione giornaliera. Un timeout ambiguo non causa un nuovo
+invio: viene cercato lo stesso `client_order_id`. Solo un 404 prima del PRIMO
+tentativo consente una nuova trasmissione. Piani rifiutati/scaduti o intenti rimasti
+ambigui richiedono riconciliazione manuale, senza nuovi piani automatici.
+Il completamento è registrato nel mese della riconciliazione.
+
+Le collisioni con posizioni manuali sullo stesso ticker bloccano il piano.
+Uno state illeggibile blocca l'avvio; un file lock evita processi concorrenti
+sulla stessa directory. Il dimensionamento applica anche la covarianza su almeno
+126 rendimenti giornalieri comuni per ridurre ulteriormente il rischio stimato.
+Non sono stati introdotti stop-loss broker: le uscite restano giornaliere e
+dipendono dal funzionamento del processo.
+
+## Research: LLM + RAG sulle notizie
+
+`research_rag.py` recupera notizie Alpaca degli ultimi 14 giorni, filtra ticker e
+date (incluse revisioni future), suddivide i documenti e li indicizza in SQLite
+FTS5. Retrieval BM25, deduplicazione per URL e massimo sei fonti compongono il
+contesto di una richiesta OpenAI Responses con output JSON strutturato.
+
+Il modello restituisce `allow`, `avoid` o `abstain`, con motivazione e ID delle
+fonti. Non dispone di tool di trading e non può cambiare pesi, filtri o ordini.
+L'output può soltanto impedire nuovi acquisti/incrementi: non genera vendite e
+non redistribuisce automaticamente il peso bloccato sugli altri strumenti.
+L'esistenza delle citazioni viene verificata; questo non garantisce che ogni
+affermazione sia vera o che le fonti siano indipendenti. Le notizie non sostituiscono
+un'analisi dei bilanci; non sono inclusi SEC filings o embedding semantici.
+
+Configurazione nel `.env` PRIVATO:
+
+```text
+RESEARCH_ENABLED=true
+OPENAI_API_KEY=...
+OPENAI_RESEARCH_MODEL=...
+RESEARCH_MAX_CALLS_PER_DAY=4
+```
+
+Il modello deve supportare Responses e structured outputs. Senza configurazione,
+con meno di due articoli pertinenti, errore del provider, output incompleto o
+citazioni inventate, il filtro si astiene e blocca nuovi acquisti. Le riduzioni
+quantitative restano possibili. Nessuna chiamata a pagamento parte finché
+chiave, modello e attivazione non sono configurati. Limite giornaliero persistente
+di quattro richieste (non è un limite di spesa in dollari), massimo 650 token di
+output e cache locale per sei ore. Il limite viene consumato anche dai timeout.
+Vengono inviati solo ticker e notizie pubbliche, non saldi/posizioni/credenziali.
+Fonti e report restano nei dati runtime esclusi da Git.
+
+Fonti API: [ordini Alpaca](https://docs.alpaca.markets/us/docs/orders-at-alpaca),
+[notizie Alpaca](https://docs.alpaca.markets/us/reference/news-3),
+[OpenAI Responses](https://platform.openai.com/docs/api-reference/responses).
 
 ## Modalità LIVE-only
 
