@@ -209,7 +209,7 @@ def test_trading_window_waits_after_open_and_avoids_close():
     bot.now_utc = MagicMock(return_value=datetime(2026, 11, 6, 14, 45, tzinfo=timezone.utc))
     allowed, reason = bot._trading_window(clock)
     assert not allowed
-    assert "30 minuti" in reason
+    assert "30 minutes" in reason
     bot.now_utc = MagicMock(return_value=datetime(2026, 11, 6, 16, 0, tzinfo=timezone.utc))
     assert bot._trading_window(clock)[0]
     bot.now_utc = MagicMock(return_value=datetime(2026, 11, 6, 20, 30, tzinfo=timezone.utc))

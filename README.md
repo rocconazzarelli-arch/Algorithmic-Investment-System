@@ -1,128 +1,66 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.svg"><img src="docs/cover-light.svg" alt="Two and a half years of an invented market: the price line above, and below it how the strategy splits the portfolio between a core fund, strong stocks, bonds and gold, and cash" width="100%"></picture>
+
 # Algorithmic Investment System
 
-Sistema LIVE per investimenti sistematici di medio-lungo periodo tramite Alpaca.
+A long-term investment bot for a real Alpaca account, and a native macOS app to follow it. It looks at the market
+once a day, holds a few strong stocks around a core fund while the trend is up, and moves to bonds, gold
+and cash when it is not.
 
-Include **Stock Bot**, un'app macOS nativa per visualizzare il portafoglio LIVE,
-la sua allocazione e l'andamento del capitale.
+> [!WARNING]
+> This software can send real orders. No strategy guarantees a profit: trend, momentum and statistical models can
+> fail, and the capital can shrink.
 
-<img src="StockBotApp/Assets/StockBotIcon.png" alt="Icona Stock Bot" width="120">
+## See how it reacts
 
-> Il software può inviare ordini reali. Nessuna strategia garantisce profitto:
-> trend, momentum e modelli statistici possono fallire e il capitale può diminuire.
+The animation runs the real bot, unchanged, on an **invented market** with a simulated broker. It shows how the
+strategy behaves, not what it would earn. No account and no network are needed:
 
-## Strategia v6.2
-
-La versione corrente non effettua trading intraday. Utilizza esclusivamente
-barre giornaliere completate e applica un processo core-satellite:
-
-- filtro di regime su SPY, SMA50/SMA200 e ampiezza del mercato;
-- selezione relativa mediante momentum a 3, 6 e 12 mesi;
-- esclusione dei titoli sotto SMA200 o con momentum assoluto negativo;
-- penalizzazione di volatilità e drawdown;
-- modello logistico a 63 sedute, validato cronologicamente e usato soltanto
-  come componente minoritaria del ranking;
-- un ETF core e fino a tre satelliti durante `RISK_ON`;
-- ETF obbligazionari/oro o liquidità durante `RISK_OFF`;
-- pesi inversamente proporzionali alla volatilità, massimo 35% per posizione;
-- obiettivo di volatilità del portafoglio del 15%;
-- almeno 10% di liquidità e massimo quattro posizioni;
-- ribilanciamento mensile, oppure anticipato dopo deterioramento confermato;
-- nessuna chiusura automatica a fine giornata e nessuno stop intraday stretto.
-
-### Universo dinamico
-
-Ogni seduta il bot combina i primi 100 titoli Alpaca per volume con i primi 100
-per numero di scambi. Scarta strumenti non attivi, non frazionabili, OTC, IPO,
-PTP, warrant, preferred, fondi, trust, ETN ed ETF a leva/inversi. Mantiene una
-watchlist rotante fino a 40 società per 30 giorni e la integra con la lista seed
-e con le posizioni già gestite. I candidati dinamici devono comunque avere
-prezzo almeno 10 dollari, 550 sedute di storico, liquidità sufficiente e superare
-tutti i filtri di trend/rischio. L'attività giornaliera serve solo a scoprire il
-bacino: non genera direttamente acquisti.
-
-Le posizioni manuali sono lasciate intatte. Il bot modifica soltanto i simboli
-registrati nel proprio state o inclusi nel nuovo target.
-
-## Modello predittivo
-
-Per ciascun simbolo il modello stima la probabilità di un rendimento superiore
-al 2% nelle successive 63 sedute. Le feature comprendono momentum, distanza
-dalle medie, volatilità, drawdown e volume relativo. Il training e la validazione
-usano tre finestre walk-forward con training crescente, rimozione dei campioni
-con target sovrapposto alla validazione e ulteriori cinque sedute di separazione.
-Normalizzazione e baseline vengono stimate sul solo training di ciascuna finestra.
-Il modello viene ignorato se AUC e Brier score non
-superano le soglie minime. Anche quando valido pesa soltanto il 10% del ranking e
-non può rendere acquistabile un titolo che non supera i filtri di trend e rischio.
-
-Le label a 63 sedute nella validazione restano correlate: le metriche non sono
-intervalli di confidenza, un backtest economico o una dimostrazione di profitto.
-L'AUC gestisce correttamente le probabilità a pari merito. Nessuna ricerca di
-iperparametri sulla validazione è eseguita.
-
-## Ordini riconciliati e recupero dei piani
-
-Un journal persistente registra gli intenti PRIMA della trasmissione al broker.
-Il piano viene completato solo con ordini `filled`, quantità/prezzo eseguiti
-positivi e posizioni effettive entro la tolleranza del target. Le vendite devono
-essere completamente eseguite prima di preparare gli acquisti. Un ordine accettato,
-parziale, rifiutato, cancellato o scaduto non completa il piano.
-
-Ogni ciclo successivo riprende lo stesso piano, anche dopo un riavvio e prima
-del blocco della valutazione giornaliera. Un timeout ambiguo non causa un nuovo
-invio: viene cercato lo stesso `client_order_id`. Solo un 404 prima del PRIMO
-tentativo consente una nuova trasmissione. Piani rifiutati/scaduti o intenti rimasti
-ambigui richiedono riconciliazione manuale, senza nuovi piani automatici.
-Il completamento è registrato nel mese della riconciliazione.
-
-Le collisioni con posizioni manuali sullo stesso ticker bloccano il piano.
-Uno state illeggibile blocca l'avvio; un file lock evita processi concorrenti
-sulla stessa directory. Il dimensionamento applica anche la covarianza su almeno
-126 rendimenti giornalieri comuni per ridurre ulteriormente il rischio stimato.
-Non sono stati introdotti stop-loss broker: le uscite restano giornaliere e
-dipendono dal funzionamento del processo.
-
-## Research: LLM + RAG sulle notizie
-
-`research_rag.py` recupera notizie Alpaca degli ultimi 14 giorni, filtra ticker e
-date (incluse revisioni future), suddivide i documenti e li indicizza in SQLite
-FTS5. Retrieval BM25, deduplicazione per URL e massimo sei fonti compongono il
-contesto di una richiesta OpenAI Responses con output JSON strutturato.
-
-Il modello restituisce `allow`, `avoid` o `abstain`, con motivazione e ID delle
-fonti. Non dispone di tool di trading e non può cambiare pesi, filtri o ordini.
-L'output può soltanto impedire nuovi acquisti/incrementi: non genera vendite e
-non redistribuisce automaticamente il peso bloccato sugli altri strumenti.
-L'esistenza delle citazioni viene verificata; questo non garantisce che ogni
-affermazione sia vera o che le fonti siano indipendenti. Le notizie non sostituiscono
-un'analisi dei bilanci; non sono inclusi SEC filings o embedding semantici.
-
-Configurazione nel `.env` PRIVATO:
-
-```text
-RESEARCH_ENABLED=true
-OPENAI_API_KEY=...
-OPENAI_RESEARCH_MODEL=...
-RESEARCH_MAX_CALLS_PER_DAY=4
+```bash
+pip install -r requirements.txt
+python simulate.py              # the run above
+python simulate.py --seed 4     # another market
 ```
 
-Il modello deve supportare Responses e structured outputs. Senza configurazione,
-con meno di due articoli pertinenti, errore del provider, output incompleto o
-citazioni inventate, il filtro si astiene e blocca nuovi acquisti. Le riduzioni
-quantitative restano possibili. Nessuna chiamata a pagamento parte finché
-chiave, modello e attivazione non sono configurati. Limite giornaliero persistente
-di quattro richieste (non è un limite di spesa in dollari), massimo 650 token di
-output e cache locale per sei ore. Il limite viene consumato anche dai timeout.
-Vengono inviati solo ticker e notizie pubbliche, non saldi/posizioni/credenziali.
-Fonti e report restano nei dati runtime esclusi da Git.
+## Strategy
 
-Fonti API: [ordini Alpaca](https://docs.alpaca.markets/us/docs/orders-at-alpaca),
-[notizie Alpaca](https://docs.alpaca.markets/us/reference/news-3),
-[OpenAI Responses](https://platform.openai.com/docs/api-reference/responses).
+The bot does not trade within the day. It uses only completed daily bars, with a core-satellite approach.
 
-## Modalità LIVE-only
+| | |
+|---|---|
+| **Is the market calm?** | A regime filter reads the benchmark against its 50- and 200-day averages, and how many stocks are rising |
+| **When it is** (`RISK_ON`) | One core ETF and up to three satellites, ranked by momentum over 3, 6 and 12 months |
+| **When it is not** (`RISK_OFF`) | Bond ETFs, gold or cash |
+| **What is left out** | Anything below its 200-day average or with negative momentum; high volatility and deep drawdowns are penalised |
+| **Size of each position** | Inversely proportional to volatility, 35% at most, aiming at 15% volatility for the portfolio |
+| **Always** | At least 10% in cash, four positions at most, a monthly rebalance, or earlier if the decline is confirmed |
 
-Il processo rifiuta PAPER e credenziali generiche. Sono necessari:
+Manual holdings outside the managed universe are left untouched. A manual position on a target ticker blocks the plan.
+
+### A watchlist that renews itself
+
+Every session the bot merges Alpaca's 100 most traded stocks by volume with the 100 most traded by number of trades.
+It drops inactive or non-fractionable assets, OTC, recent IPOs, warrants, preferred shares, funds and leveraged or
+inverse ETFs, and keeps up to 40 companies for 30 days. A candidate still needs a price of at least 10 dollars,
+550 sessions of history, enough liquidity, and to pass every trend and risk filter. Daily activity is only used to
+discover names: it never triggers a purchase by itself.
+
+### The predictive model
+
+For each symbol, a logistic model estimates the probability of a return above 2% over the next 63 sessions, from
+momentum, distance from the averages, volatility, drawdown and relative volume. Training and validation use three expanding walk-forward folds, purging overlapping 63-session labels and adding a five-session gap. Scalers and baselines are fit on each training fold only, and the model is ignored when its AUC or Brier score misses the minimum. Even when valid, it counts for 10%
+of the ranking and cannot rescue a stock that fails the trend and risk filters.
+
+## Stock Bot for macOS
+
+<img src="StockBotApp/Assets/StockBotIcon.png" alt="Stock Bot icon" width="96" align="right">
+
+A SwiftUI dashboard with an interactive chart of the capital, the positions with their profit and loss, open orders,
+and the next market opening or closing. It reads the account every 60 seconds with GET requests only, and never
+sends orders. Build and setup: [StockBotApp/README.md](StockBotApp/README.md).
+
+## Run it on a real account
+
+The bot refuses paper accounts and generic credentials. Both switches and the live keys are required in `.env`:
 
 ```text
 ALPACA_PAPER=false
@@ -131,55 +69,76 @@ ALPACA_LIVE_API_KEY=...
 ALPACA_LIVE_API_SECRET=...
 ```
 
-## Installazione
-
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 python investment_bot.py
 ```
 
-## Dati runtime
+It writes three files in `BOT_DATA_DIR`: `long_term_state.json` (regime, managed positions, protection against
+duplicate orders), `long_term_decisions.csv` (history of the rebalancing plans) and `long_term_bot.log`.
 
-Il bot salva in `BOT_DATA_DIR`:
+Keys, `.env` files, runtime data and built apps are kept out of the repository.
 
-- `long_term_state.json`: regime, posizioni gestite e idempotenza;
-- `long_term_decisions.csv`: storico dei piani di ribilanciamento;
-- `long_term_bot.log`: log operativo.
-
-Lo state intraday precedente non viene sovrascritto. Al primo avvio vengono
-importati soltanto i simboli che il vecchio state identificava come gestiti.
-
-## Test
+## Tests
 
 ```bash
 pip install -r requirements-dev.txt
 pytest -q
 ```
 
-I test della strategia utilizzano dati sintetici e client broker simulati e non
-inviano ordini. Verificano configurazione LIVE-only, selezione dei candidati,
-modello predittivo, allocazione, watchlist dinamica e gestione degli ordini.
+The offline tests use synthetic data and a simulated broker, and send no orders. They cover the live-only configuration,
+the choice of candidates, the predictive model, the allocation, the watchlist and order handling.
 
-## App macOS Stock Bot
+## Version 6.2: reconciliation and news research
 
-Dashboard SwiftUI con grafico interattivo settimana/mese, linea sfumata,
-lettura del capitale al passaggio del mouse e minimo/massimo del periodo.
-Mostra liquidità, potere d'acquisto, posizioni, P/L, numero di ordini aperti e
-prossima apertura o chiusura del mercato. Aggiorna i dati ogni 60 secondi.
+Order intents are saved before transmission. An accepted order is not a fill: the plan completes only after
+every intended order is filled with positive execution quantity/price and actual broker holdings reconcile to
+the target tolerance. Sells must fill before buys are prepared. Partial fills, timeouts, canceled, expired
+and rejected orders leave the same plan pending, including across restarts. An uncertain submission is never
+blindly retried: the original client order ID is queried instead. Failed or ambiguous plans require manual
+reconciliation; new plans remain suspended. State corruption blocks startup, and a process lock prevents
+concurrent writers in the same data directory. Manual positions on target tickers block execution.
 
-Legge il conto direttamente da Alpaca LIVE tramite richieste GET. Il controllo
-opzionale del server verifica solo la raggiungibilità della porta SSH: non
-certifica che il processo del bot sia in esecuzione.
+Portfolio sizing now also checks covariance from at least 126 aligned daily returns, reducing exposure further
+when estimated portfolio volatility exceeds the target. There are still no broker-side stop-loss orders:
+daily exits depend on the process running. Statistical validation is not a profitability backtest; overlapping
+validation labels remain dependent, so the scores are not confidence intervals.
 
-Per build e configurazione, vedere [StockBotApp/README.md](StockBotApp/README.md).
-Le credenziali sono esterne al bundle; file `.env`, chiavi, dati operativi e
-app compilate sono esclusi dal repository.
+### LLM + RAG
+
+`research_rag.py` retrieves Alpaca news from the last 14 days, filters ticker and publication/update timestamps,
+chunks the evidence and indexes it in local SQLite FTS5. BM25 retrieval selects up to six distinct article URLs.
+OpenAI Responses receives public news/ticker context only, with strict structured output and no trading tools.
+
+The model may allow, veto or abstain on NEW buying; it cannot change risk limits, force a sale or place orders.
+Missing configuration, insufficient recent evidence, invalid citations, provider errors or budget exhaustion
+mean abstention: no new purchases/increases. Quantitative reductions remain possible. Blocked capital stays
+in cash. Citation IDs are checked, but this does not prove factual correctness or source independence.
+This is news research, not a financial-statements valuation model; SEC filings and semantic embeddings are
+not implemented.
+
+Configure the PRIVATE environment file before enabling:
+
+```text
+RESEARCH_ENABLED=true
+OPENAI_API_KEY=...
+OPENAI_RESEARCH_MODEL=...
+RESEARCH_MAX_CALLS_PER_DAY=4
+```
+
+Choose a model supporting Responses and structured outputs. No paid request occurs until all three settings
+are present. The persisted budget counts attempts including timeouts: four calls/day by default, not a dollar
+spending cap. Output is bounded to 650 tokens and reports are cached for six hours. Reports preserve evidence,
+timestamps, citations and model ID in ignored runtime data. Test responses are mocked; live LLM integration
+requires valid credentials and a separate read-only smoke check.
+
+References: [Alpaca order lifecycle](https://docs.alpaca.markets/us/docs/orders-at-alpaca),
+[Alpaca news](https://docs.alpaca.markets/us/reference/news-3),
+[OpenAI Responses](https://platform.openai.com/docs/api-reference/responses).
 
 ## Disclaimer
 
-Progetto indipendente per ricerca e gestione personale del portafoglio. Non è
-consulenza finanziaria, fiscale o legale. I rendimenti passati e i test non
-garantiscono risultati futuri.
+An independent project for research and personal portfolio management. It is not financial, tax or legal advice. Past
+returns and tests do not guarantee future results.

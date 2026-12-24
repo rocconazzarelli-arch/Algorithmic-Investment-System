@@ -1,9 +1,9 @@
-"""LongTermInvestmentBot v6.1 — investimento sistematico LIVE di lungo periodo.
+"""LongTermInvestmentBot v6.1: systematic long-term LIVE investing.
 
-Usa esclusivamente barre giornaliere completate, momentum relativo, trend
-assoluto, volatilita' e un modello logistico walk-forward a 63 sedute. Il
-portafoglio viene ribilanciato mensilmente e riduce il rischio quando il regime
-si deteriora. Non fa intraday e nessuna logica garantisce rendimenti futuri.
+Uses completed daily bars only, with relative momentum, absolute trend, volatility
+and a walk-forward logistic model over 63 sessions. The portfolio is rebalanced
+monthly and cuts risk when the market regime deteriorates. It never trades
+intraday, and nothing here guarantees future returns.
 """
 
 from __future__ import annotations
@@ -55,15 +55,15 @@ NEW_YORK = ZoneInfo("America/New_York")
 
 def _require_live_configuration() -> tuple[str, str]:
     if os.getenv("ALPACA_PAPER", "").strip().lower() != "false":
-        raise RuntimeError("Bot LIVE-only: ALPACA_PAPER deve essere esplicitamente false.")
+        raise RuntimeError("LIVE-only bot: ALPACA_PAPER must be explicitly false.")
     if os.getenv("ENABLE_LIVE_TRADING", "").strip().lower() != "true":
-        raise RuntimeError("Bot LIVE-only: ENABLE_LIVE_TRADING deve essere esplicitamente true.")
+        raise RuntimeError("LIVE-only bot: ENABLE_LIVE_TRADING must be explicitly true.")
     key = os.getenv("ALPACA_LIVE_API_KEY", "").strip()
     secret = os.getenv("ALPACA_LIVE_API_SECRET", "").strip()
     if not key or not secret:
-        raise RuntimeError("Mancano ALPACA_LIVE_API_KEY / ALPACA_LIVE_API_SECRET.")
+        raise RuntimeError("ALPACA_LIVE_API_KEY / ALPACA_LIVE_API_SECRET are missing.")
     if key.upper().startswith("PK"):
-        raise RuntimeError("La chiave sembra PAPER; sono accettate solo credenziali LIVE.")
+        raise RuntimeError("This looks like a PAPER key; only LIVE credentials are accepted.")
     return key, secret
 
 
@@ -154,7 +154,7 @@ if not logger.handlers:
 
 def pushover_send(message: str, title: str, sound: str = "pushover") -> bool:
     if not PUSHOVER_TOKEN or not PUSHOVER_USER:
-        logger.info("Pushover non configurato | %s", title)
+        logger.info("Pushover not configured | %s", title)
         return False
     payload = {
         "token": PUSHOVER_TOKEN,
@@ -181,7 +181,7 @@ def pushover_send(message: str, title: str, sound: str = "pushover") -> bool:
             return True
         logger.warning("Pushover HTTP %s | %s", response.status, body[:300])
     except Exception as exc:
-        logger.warning("Pushover non inviato: %s", exc)
+        logger.warning("Pushover not sent: %s", exc)
     return False
 
 
@@ -225,7 +225,7 @@ class RebalancePlan:
 
 
 class LongTermInvestmentBot:
-    """Allocatore LIVE mensile con controllo giornaliero di regime e debolezza."""
+    """Monthly LIVE allocator with a daily check of market regime and weakness."""
 
     def __init__(self) -> None:
         key, secret = _require_live_configuration()
@@ -253,7 +253,7 @@ class LongTermInvestmentBot:
         if DATA_FEED_NAME == "sip" and os.getenv("ALPACA_ALLOW_SIP", "false").lower() == "true":
             return DataFeed.SIP
         if DATA_FEED_NAME not in {"", "iex", "sip"}:
-            logger.warning("Feed %s non supportato: uso IEX.", DATA_FEED_NAME)
+            logger.warning("Feed %s not supported: using IEX.", DATA_FEED_NAME)
         return DataFeed.IEX
 
     @staticmethod
@@ -281,9 +281,9 @@ class LongTermInvestmentBot:
     def _load_state(self) -> dict[str, Any]:
         state = self._default_state()
         if not STATE_FILE.exists():
-            # Migrazione prudente: importa soltanto i simboli che il precedente
-            # bot aveva esplicitamente registrato come propri. Non adotta tutte
-            # le posizioni del conto, che potrebbero essere manuali.
+            # Cautious migration: import only the symbols the previous bot had
+            # explicitly recorded as its own. The other positions in the account
+            # are not adopted, because they may have been opened by hand.
             legacy_file = DATA_DIR / "state.json"
             if legacy_file.exists():
                 try:
@@ -300,14 +300,14 @@ class LongTermInvestmentBot:
                             )
                     state["managed_symbols"] = sorted(symbol for symbol in symbols if symbol)
                     if symbols:
-                        logger.info("Migrazione state intraday: %s", ", ".join(sorted(symbols)))
+                        logger.info("Intraday state migrated: %s", ", ".join(sorted(symbols)))
                 except Exception as exc:
-                    logger.warning("State intraday non importato: %s", exc)
+                    logger.warning("Intraday state not imported: %s", exc)
             return state
         try:
             raw = json.loads(STATE_FILE.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
-                raise ValueError("state non valido")
+                raise ValueError("invalid state")
             state.update({key: raw[key] for key in state if key in raw})
         except Exception as exc:
             raise RuntimeError("State illeggibile: avvio bloccato per non perdere ordini o proprieta delle posizioni") from exc
@@ -349,7 +349,7 @@ class LongTermInvestmentBot:
         try:
             frame = self.data_client.get_stock_bars(request).df.copy()
         except Exception as exc:
-            logger.warning("%s: dati giornalieri non disponibili: %s", symbol, exc)
+            logger.warning("%s: daily data not available: %s", symbol, exc)
             return None
         if frame.empty:
             return None
@@ -448,7 +448,7 @@ class LongTermInvestmentBot:
                 })
                 registry[symbol] = previous
         except Exception as exc:
-            logger.warning("Discovery Alpaca non disponibile, mantengo watchlist precedente: %s", exc)
+            logger.warning("Alpaca discovery not available, keeping the previous watchlist: %s", exc)
 
         stale_before = today - timedelta(days=int(P["discovery_stale_days"]))
         managed = set(self.state.get("managed_symbols") or [])
@@ -472,7 +472,7 @@ class LongTermInvestmentBot:
         self.state["last_discovery_date"] = today.isoformat()
         self._save_state()
         logger.info(
-            "Discovery dinamica: %d titoli attivi validi, monitorati=%d | %s",
+            "Dynamic discovery: %d valid active stocks, monitored=%d | %s",
             len(registry), len(selected), ", ".join(selected[:15]),
         )
         return selected
@@ -593,7 +593,7 @@ class LongTermInvestmentBot:
 
     def _candidate(self, symbol: str, frame: pd.DataFrame) -> Candidate | None:
         if len(frame) < int(P["minimum_daily_bars"]):
-            logger.info("%s: storico insufficiente (%d barre).", symbol, len(frame))
+            logger.info("%s: not enough history (%d bars).", symbol, len(frame))
             return None
         close = frame["close"].astype(float)
         returns = close.pct_change()
@@ -671,17 +671,17 @@ class LongTermInvestmentBot:
                 candidates[symbol] = candidate
         self._score_candidates(candidates)
         benchmark = candidates.get(BENCHMARK)
-        # Il regime deve rappresentare il mercato stabile, non il bacino degli
-        # strumenti piu' attivi del giorno (spesso dominato da eventi speciali).
+        # The regime must describe the stable market, not the day's most active
+        # instruments, which are often dominated by one-off events.
         primary_symbols = set(CORE_UNIVERSE + SATELLITE_UNIVERSE)
         primary = [c for c in candidates.values() if c.symbol in primary_symbols]
         breadth = sum(1 for c in primary if c.trend_ok) / len(primary) if primary else 0.0
         if benchmark is None:
-            return candidates, "RISK_OFF", "benchmark non disponibile"
+            return candidates, "RISK_OFF", "benchmark not available"
         risk_on = benchmark.trend_ok and breadth >= 0.40
         reason = (
-            f"{BENCHMARK} sopra SMA200, SMA50>SMA200, breadth={breadth:.0%}"
-            if risk_on else f"regime difensivo: {BENCHMARK} trend_ok={benchmark.trend_ok}, breadth={breadth:.0%}"
+            f"{BENCHMARK} above SMA200, SMA50>SMA200, breadth={breadth:.0%}"
+            if risk_on else f"defensive regime: {BENCHMARK} trend_ok={benchmark.trend_ok}, breadth={breadth:.0%}"
         )
         return candidates, ("RISK_ON" if risk_on else "RISK_OFF"), reason
 
@@ -807,7 +807,7 @@ class LongTermInvestmentBot:
             asset = self.trading_client.get_asset(symbol)
             return bool(getattr(asset, "tradable", False) and getattr(asset, "fractionable", False))
         except Exception as exc:
-            logger.warning("%s: asset check fallito: %s", symbol, exc)
+            logger.warning("%s: asset check failed: %s", symbol, exc)
             return False
 
     @staticmethod
@@ -852,7 +852,7 @@ class LongTermInvestmentBot:
             )
             return self._confirm_order(order, entry)
         except Exception as exc:
-            logger.error("%s %s non inviato: %s", side.value, symbol, exc)
+            logger.error("%s %s not sent: %s", side.value, symbol, exc)
             return False
 
     def _confirm_order(self, order: Any, entry: dict[str, Any]) -> bool:
@@ -913,7 +913,7 @@ class LongTermInvestmentBot:
                             if str(getattr(o, "symbol", "")) in scope
                             and str(getattr(o, "client_order_id", "")) not in own_ids})
         if conflicts:
-            raise RuntimeError(f"ordini aperti in conflitto per {conflicts}; nessun ribilanciamento")
+            raise RuntimeError(f"conflicting open orders for {conflicts}; no rebalancing")
 
         all_ok = True
         drift = float(P["rebalance_drift_fraction"])
@@ -980,15 +980,15 @@ class LongTermInvestmentBot:
 
     def _trading_window(self, clock: Any) -> tuple[bool, str]:
         if not bool(getattr(clock, "is_open", False)):
-            return False, "mercato chiuso"
+            return False, "market closed"
         now_ny = self.now_utc().astimezone(NEW_YORK)
         close = getattr(clock, "next_close", None)
         close_ny = close.astimezone(NEW_YORK) if close else now_ny.replace(hour=16, minute=0)
         session_open = close_ny.replace(hour=9, minute=30, second=0, microsecond=0)
         if now_ny < session_open + timedelta(minutes=int(P["open_delay_minutes"])):
-            return False, "attesa 30 minuti dall'apertura"
+            return False, "waiting 30 minutes after the open"
         if now_ny > close_ny - timedelta(minutes=int(P["close_buffer_minutes"])):
-            return False, "troppo vicino alla chiusura"
+            return False, "too close to the close"
         return True, "ok"
 
     def _startup_notice(self) -> None:
@@ -996,9 +996,9 @@ class LongTermInvestmentBot:
         if self.state.get("last_startup_notice_date") == today:
             return
         pushover_send(
-            "Modalita': LIVE lungo termine\nDati: barre giornaliere completate\n"
-            "Ribilanciamento: mensile + de-risking\nIntraday: disattivato",
-            f"{BOT_DISPLAY_NAME} avviato",
+            "Mode: LIVE long term\nData: completed daily bars\n"
+            "Rebalancing: monthly + de-risking\nIntraday: off",
+            f"{BOT_DISPLAY_NAME} started",
         )
         self.state["last_startup_notice_date"] = today
         self._save_state()
@@ -1006,11 +1006,11 @@ class LongTermInvestmentBot:
     def run_once(self) -> None:
         account = self.trading_client.get_account()
         if bool(getattr(account, "trading_blocked", False)):
-            raise RuntimeError("Account LIVE bloccato dal broker")
+            raise RuntimeError("LIVE account blocked by the broker")
         clock = self.trading_client.get_clock()
         allowed, window_reason = self._trading_window(clock)
         if not allowed:
-            logger.info("Nessuna valutazione: %s.", window_reason)
+            logger.info("No evaluation: %s.", window_reason)
             return
         if self.state.get("pending_plan"):
             plan = RebalancePlan(**self.state["pending_plan"])
@@ -1025,23 +1025,23 @@ class LongTermInvestmentBot:
 
         candidates, regime, regime_reason = self.analyze()
         if BENCHMARK not in candidates:
-            raise RuntimeError("Dati benchmark insufficienti: nessun ordine")
+            raise RuntimeError("Not enough benchmark data: no orders")
         weakness_event = self._weakness_event(candidates)
         monthly_due = self.state.get("last_rebalance_month") != today_ny[:7]
         regime_break = self.state.get("last_regime") == "RISK_ON" and regime == "RISK_OFF"
         due = monthly_due or regime_break or weakness_event
         reason = ", ".join(
             label for label, enabled in [
-                ("ribilanciamento mensile", monthly_due),
-                ("passaggio risk-off", regime_break),
-                ("debolezza confermata", weakness_event),
+                ("monthly rebalancing", monthly_due),
+                ("switch to risk-off", regime_break),
+                ("confirmed weakness", weakness_event),
             ] if enabled
-        ) or "monitoraggio giornaliero"
+        ) or "daily monitoring"
         self.state["last_daily_evaluation_date"] = today_ny
         self.state["last_regime"] = regime
         self.state["last_regime_reason"] = regime_reason
         self._save_state()
-        logger.info("Analisi %s | %s | %s | due=%s (%s)", today_ny, regime, regime_reason, due, reason)
+        logger.info("Analysis %s | %s | %s | due=%s (%s)", today_ny, regime, regime_reason, due, reason)
         if not due:
             return
 
@@ -1063,10 +1063,10 @@ class LongTermInvestmentBot:
         self._save_state()
         executed = self.execute_plan(plan)
         self._record_decision(plan, executed)
-        target_text = ", ".join(f"{symbol} {weight:.0%}" for symbol, weight in plan.targets.items()) or "100% liquidita'"
+        target_text = ", ".join(f"{symbol} {weight:.0%}" for symbol, weight in plan.targets.items()) or "100% cash"
         pushover_send(
-            f"Regime: {regime}\nMotivo: {reason}\nTarget: {target_text}\nEseguito: {'SI' if executed else 'PARZIALE/NO'}",
-            f"{BOT_DISPLAY_NAME} ribilanciamento",
+            f"Regime: {regime}\nReason: {reason}\nTarget: {target_text}\nExecuted: {'YES' if executed else 'PARTIAL/NO'}",
+            f"{BOT_DISPLAY_NAME} rebalancing",
             "cashregister" if executed else "falling",
         )
 
@@ -1076,14 +1076,14 @@ class LongTermInvestmentBot:
             try:
                 self.run_once()
             except Exception as exc:
-                logger.exception("Ciclo fallito: %s", exc)
+                logger.exception("Cycle failed: %s", exc)
                 now = self.now_utc()
                 try:
                     last = datetime.fromisoformat(self.state.get("last_error_notice_at", ""))
                 except (TypeError, ValueError):
                     last = None
                 if last is None or now - last >= timedelta(hours=6):
-                    pushover_send(f"Errore: {str(exc)[:300]}\nNessun ordine forzato.", f"{BOT_DISPLAY_NAME} errore", "falling")
+                    pushover_send(f"Error: {str(exc)[:300]}\nNo order was forced.", f"{BOT_DISPLAY_NAME} error", "falling")
                     self.state["last_error_notice_at"] = now.isoformat()
                     self._save_state()
             time.sleep(int(P["loop_seconds"]))
