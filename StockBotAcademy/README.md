@@ -1,4 +1,4 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.svg"><img src="docs/cover-light.svg" alt="1,200 days of an invented stock spread along a logistic curve while the model learns to tell the days before a rise from the others" width="100%"></picture>
+<img src="docs/cover.svg" alt="1,200 days of an invented stock spread along a logistic curve while the model learns to tell the days before a rise from the others" width="100%">
 
 # Stock Bot + RAG + LLM
 

@@ -1,15 +1,14 @@
 # Documentation visuals
 
-Every picture comes in a dark and a light version and moves on its own, without scripts. `gates`, `weights`, `folds` and
-`evidence` are drawn from the numbers that the educational app computes on its invented market (`StockBotAcademy/src/model`).
+Every picture is one dark SVG that moves on its own, without scripts. `film`, `gates`, `folds` and `evidence` are drawn from the numbers that the educational app computes on its invented market (`StockBotAcademy/src/model`).
 `orders` shows the life of an order and contains no data.
 
-`cover-dark.svg` and `cover-light.svg` illustrate the strategy on an invented market with simulated execution.
+`film.svg` explains the size of each position and `cover.svg` illustrates the strategy, both on an invented market with simulated execution.
 They are not real account results, a historical performance backtest or a forecast.
 
 ## Educational app
 
-`../StockBotAcademy/docs/app.webp` records four lessons of the app frame by frame; `../StockBotAcademy/docs/cover-*.svg`
+`../StockBotAcademy/docs/app.webp` records four lessons of the app frame by frame; `../StockBotAcademy/docs/cover.svg`
 redraws the training of the model, with the 1,200 days and the weights of the lesson.
 
 `screenshots/academy-ranking.jpg` and `screenshots/academy-research.jpg` are actual WKWebView snapshots of the
