@@ -1,4 +1,4 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.svg"><img src="docs/cover-light.svg" alt="Two and a half years of an invented market: price above, allocation to core fund, strongest stocks, bonds, gold and cash below" width="100%"></picture>
+<img src="docs/cover.svg" alt="Two and a half years of an invented market: price above, allocation to core fund, strongest stocks, bonds, gold and cash below" width="100%">
 
 # Algorithmic Investment System
 
@@ -12,7 +12,7 @@ while the trend is up, and moves to bonds, gold and cash when it is not.
 
 ## From market data to a reconciled position
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/gates-dark.svg"><img src="docs/gates-light.svg" alt="Dots standing for instruments: 173 seen, 61 monitored, 25 with a healthy trend and acceptable risk, 23 suited to the regime, 4 chosen" width="100%"></picture>
+<img src="docs/gates.svg" alt="Dots standing for instruments: 173 seen, 61 monitored, 25 with a healthy trend and acceptable risk, 23 suited to the regime, 4 chosen" width="100%">
 
 *One session of an invented market. Of 173 instruments, four reach the portfolio.*
 
@@ -49,7 +49,7 @@ Manual holdings outside the managed universe are left untouched. A manual positi
 
 ### The calmer, the larger
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/weights-dark.svg"><img src="docs/weights-light.svg" alt="Four invented stocks with one year of prices, their volatility and their weight: 11% volatility gets a weight of 25%, 33% gets 9%, and 46% stays in cash" width="100%"></picture>
+<img src="docs/film.svg" alt="Four invented stocks. The width of their daily moves gives a volatility, its inverse gives a weight, and the weights add up to one. Because together they move more than the 15 percent target, 54 percent is invested and 46 percent stays in cash" width="100%">
 
 Weights follow the inverse of volatility. Here the four stocks move 25% a year on average, above the 15% target, so the
 bot invests 54% and leaves the rest in cash.
@@ -68,7 +68,7 @@ For each symbol, a logistic model estimates the probability of a return above 2%
 momentum, distance from the averages, volatility, drawdown and relative volume. Training and validation use three expanding walk-forward folds, purging overlapping 63-session labels and adding a five-session gap. Scalers and baselines are fit on each training fold only, and the model is ignored when its AUC or Brier score misses the minimum. Even when valid, it counts for 10%
 of the ranking and cannot rescue a stock that fails the trend and risk filters.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/folds-dark.svg"><img src="docs/folds-light.svg" alt="Three training windows of 532, 732 and 932 days, each followed by 68 unused days and a test of 200 days, with scores 0.89, 0.94 and 0.97" width="100%"></picture>
+<img src="docs/folds.svg" alt="Three training windows of 532, 732 and 932 days, each followed by 68 unused days and a test of 200 days, with scores 0.89, 0.94 and 0.97" width="100%">
 
 Each test comes after the days the model learned from, with a gap in between, so that no answer leaks into the training.
 The score is the AUC: 0.5 is chance, 1 is perfect. These prices are invented, so the scores say nothing about real
@@ -156,7 +156,7 @@ behaviour; they are not a performance backtest or a guarantee of successful real
 
 ## Execution and reconciliation
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/orders-dark.svg"><img src="docs/orders-light.svg" alt="An order is saved, sent once with its own ID, filled and reconciled with the holdings. When something is uncertain it goes to review: the broker is asked first and nothing is sent again" width="100%"></picture>
+<img src="docs/orders.svg" alt="An order is saved, sent once with its own ID, filled and reconciled with the holdings. When something is uncertain it goes to review: the broker is asked first and nothing is sent again" width="100%">
 
 *Simplified lifecycle. Uncertain or failed plans suspend new plans and require reconciliation; they are not blindly resubmitted.*
 
@@ -177,7 +177,7 @@ validation labels remain dependent, so the scores are not confidence intervals.
 
 The quantitative strategy proposes an allocation. A separate reviewer checks recent evidence before new buying.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/evidence-dark.svg"><img src="docs/evidence-light.svg" alt="Twelve invented articles ranked by BM25: six match words such as earnings, debt or lawsuit and are kept; the others match no word, are older than 14 days or concern another company" width="100%"></picture>
+<img src="docs/evidence.svg" alt="Twelve invented articles ranked by BM25: six match words such as earnings, debt or lawsuit and are kept; the others match no word, are older than 14 days or concern another company" width="100%">
 
 *Twelve invented articles about one company. Only those above the line reach the model.*
 
