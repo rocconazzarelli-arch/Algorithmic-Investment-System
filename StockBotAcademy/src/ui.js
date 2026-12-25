@@ -27,16 +27,17 @@ const quote = (t) => (/[\p{L}\p{N}]/u.test(t) ? t : `“${t}”`);
 export const clean = (s) => s;
 export const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// Italian numbers: decimal comma, a real minus sign.
+// English numbers, with a real minus sign.
 export const num = (x, d = 2) => {
-  const s = Math.abs(x).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
+  const s = Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
   return (x < 0 && /[1-9]/.test(s) ? '−' : '') + s;
 };
 export const int = (x) => num(x, 0);
+export const ordinal = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 export const pct = (x, d = 0) => num(x * 100, d) + '%';
 export const sign = (x, f = pct, d) => (x > 0 ? '+' : '') + f(x, d);
 // The same numbers inside a formula.
-export const T = (s) => String(s).replace(/−/g, '-').replace(/,/g, '{,}').replace(/%/g, '\\%').replace(/(\d)\.(?=\d{3})/g, '$1{.}');
+export const T = (s) => String(s).replace(/−/g, '-').replace(/,/g, '{,}').replace(/%/g, '\\%');
 export const tnum = (x, d = 2) => T(num(x, d));
 export const tpct = (x, d = 0) => T(pct(x, d));
 export const mark = (ok) => (ok ? '<span class="ok">✓</span>' : '<span class="no">✗</span>');

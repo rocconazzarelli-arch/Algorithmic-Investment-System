@@ -2,11 +2,11 @@ import { Chapter, col, mix, scale, range, BLOCK, GREY, DATA, NO, ASK, OK, INK } 
 import { heat, unitSphere, THREE } from '../engine/actors.js';
 import { C } from '../engine/colors.js';
 import { P } from '../model/bot.js';
-import { slider, int, num, pct } from '../ui.js';
+import { slider, int, num, pct, ordinal } from '../ui.js';
 
 const CHECKS = [
-  ['550 barre', (c) => !!c], ['prezzo ≥ 10 $', (c) => c.close >= P.minPrice, (c) => num(c.close, 2) + ' $'], ['volume ≥ 5 mln $', (c) => c.dollarVolume >= P.minDollarVolume, (c) => num(c.dollarVolume / 1e6, 1) + ' mln $'],
-  ['trend favorevole', (c) => c.trendOk, (c) => (c.trendOk ? 'sì' : 'no')], ['volatilità ≤ 65%', (c) => c.vol <= P.maxVol, (c) => pct(c.vol)], ['drawdown ≥ −45%', (c) => c.drawdown >= P.maxDrawdown, (c) => pct(c.drawdown)],
+  ['550 bars', (c) => !!c], ['price ≥ $10', (c) => c.close >= P.minPrice, (c) => '$' + num(c.close, 2)], ['volume ≥ $5M', (c) => c.dollarVolume >= P.minDollarVolume, (c) => '$' + num(c.dollarVolume / 1e6, 1) + 'M'],
+  ['trend OK', (c) => c.trendOk, (c) => (c.trendOk ? 'yes' : 'no')], ['volatility ≤ 65%', (c) => c.vol <= P.maxVol, (c) => pct(c.vol)], ['drawdown ≥ −45%', (c) => c.drawdown >= P.maxDrawdown, (c) => pct(c.drawdown)],
 ];
 
 export class Watchlist extends Chapter {
@@ -15,18 +15,18 @@ export class Watchlist extends Chapter {
     this.makeCloud(f); this.makeMemory(f); this.makeChecks();
     this.steps = [
       {
-        body: '<p>Il bot unisce i 100 titoli più attivi per volume e i 100 per numero di scambi. Ogni punto è uno strumento inventato: a destra chi ha più volume, in alto chi ha più scambi.</p><p>Chi sta oltre <span class="ask">una delle due linee</span> viene scoperto.</p>',
+        body: '<p>The bot combines the 100 most active stocks by volume and the 100 most active by number of trades. Each dot is an invented instrument: more volume to the right, more trades towards the top.</p><p>Whatever lies beyond <span class="ask">either line</span> is discovered.</p>',
         controls: () => [],
         enter: () => {
           this.show(['cloud']); this.sweep();
           this.frame({ box: [[-7.6, -4.7, 0], [7.4, 4.6, 0.8]], az: -16, el: 9, dur: 1.5 });
-          this.math(`100 + 100 - \\d{${this.both}} = \\d{${this.union.length}}`, `${this.both} strumenti sono in entrambe le classifiche e contano una volta sola`);
+          this.math(`100 + 100 - \\d{${this.both}} = \\d{${this.union.length}}`, `${this.both} instruments are in both lists and count only once`);
         },
       },
       {
-        title: 'Fuori ciò che non è una società',
-        body: `<p>Attivo, negoziabile, frazionabile e marginabile. Esclusi OTC, strumenti esclusi dalla logica e offerte troppo recenti.</p><p>Il bot conserva fino a <span class="ask">40 società</span>, dalle più attive in giù. Oltre il quarantesimo posto non entra nessuno.</p>`,
-        controls: () => [slider('Società che passano il filtro', { min: 0, max: this.good.length, value: this.pass ?? this.good.length }, (v) => this.setPass(v, 0.35)), this.slot('pass')],
+        title: 'Remove what is not a company',
+        body: `<p>Active, tradable, fractionable and marginable. OTC stocks, instruments excluded by the logic and very recent offerings are left out.</p><p>The bot keeps up to <span class="ask">40 companies</span>, from the most active down. After the fortieth place nobody gets in.</p>`,
+        controls: () => [slider('Companies that pass the filter', { min: 0, max: this.good.length, value: this.pass ?? this.good.length }, (v) => this.setPass(v, 0.35)), this.slot('pass')],
         enter: () => {
           this.show(['cloud', 'bins']); this.dim(this.axes, 0);
           this.frame({ box: [[-7.6, -4.7, 0], [7.4, 4.6, 0.8]], az: 14, el: 10, dur: 1.5 });
@@ -34,23 +34,23 @@ export class Watchlist extends Chapter {
         },
       },
       {
-        title: 'Trenta giorni di memoria',
-        body: '<p>Ogni riga è una società, ogni colonna un giorno. Un quadratino acceso vuol dire: quel giorno era tra le più attive.</p><p>Chi non riappare entro <span class="ask">30 giorni</span> dall’ultima scoperta esce. La lista si rinnova senza dimenticare tutto a ogni seduta.</p>',
-        controls: () => [slider('Giorni senza nuove scoperte', { min: 0, max: 40, value: this.wait ?? 0 }, (v) => this.setWait(v)), this.slot('memory')],
+        title: 'Thirty days of memory',
+        body: '<p>Each row is a company, each column a day. A lit square means that on that day it was among the most active.</p><p>A company that does not reappear within <span class="ask">30 days</span> of its last discovery leaves. The list renews itself without forgetting everything at each session.</p>',
+        controls: () => [slider('Days without new discoveries', { min: 0, max: 40, value: this.wait ?? 0 }, (v) => this.setWait(v)), this.slot('memory')],
         enter: () => {
           this.show(['memory']); this.setWait(this.wait ?? 0);
           this.frame({ box: [[-7.4, -4.95, 0], [7.6, 4.5, 0]], az: -12, el: 6, dur: 1.5 });
         },
       },
       {
-        title: 'Entrare nella lista non è essere scelti',
-        body: `<p>Per essere candidato servono almeno 550 barre, prezzo ≥ 10 $, volume medio ≥ 5 milioni di dollari e controlli di trend e rischio. Una colonna per titolo: basta un cubo <span class="no">rosso</span> per fermarlo.</p><p>La breadth usa l’universo primario stabile, non i più attivi del giorno.</p>`,
+        title: 'Being on the list is not being chosen',
+        body: `<p>A candidate needs at least 550 bars, a price ≥ $10, an average volume ≥ 5 million dollars, and has to pass the trend and risk checks. One column per stock: a single <span class="no">red</span> cube is enough to stop it.</p><p>Breadth uses the stable primary universe, not the most active stocks of the day.</p>`,
         controls: () => [this.slot('checks')],
         enter: () => {
           this.show(['checks']); this.dropChecks();
           this.frame({ box: [[-9.7, -3.3, 0], [7.4, 4.1, 0.9]], az: -15, el: 13, dur: 1.5 });
-          this.tell('checks', 'Passa il mouse su un cubo per leggere il valore.');
-          this.math(this.lesson.tex, `${this.market.symbols.length} titoli analizzati, ${this.market.ranking.length} candidati idonei`);
+          this.tell('checks', 'Move the pointer over a cube to read its value.');
+          this.math(this.lesson.tex, `${this.market.symbols.length} stocks analysed, ${this.market.ranking.length} eligible candidates`);
         },
       },
     ];
@@ -69,9 +69,9 @@ export class Watchlist extends Chapter {
     this.good = this.union.filter((a) => !a.reject).sort((a, b) => score(b) - score(a)); this.score = score;
     const ax = this.axes = new THREE.Group(); g.add(ax);
     this.lines(ax, [-7.2, -4.1, 0, 7.2, -4.1, 0, -7.2, -4.1, 0, -7.2, 4.4, 0]);
-    this.text(ax, 'volume', 7.1, -4.45, 0, { size: 0.32, color: C.dim, align: 'right' }); this.text(ax, 'scambi', -7.0, 4.35, 0, { size: 0.32, color: C.dim, align: 'left' });
+    this.text(ax, 'volume', 7.1, -4.45, 0, { size: 0.32, color: C.dim, align: 'right' }); this.text(ax, 'trades', -7.0, 4.35, 0, { size: 0.32, color: C.dim, align: 'left' });
     this.vline = this.curve(ax, [[0, -4.1, 0], [0, 4.4, 0]], { color: C.ask, width: 1.6 }); this.hline = this.curve(ax, [[-7.2, 0, 0], [7.2, 0, 0]], { color: C.ask, width: 1.6 });
-    this.text(ax, 'primi 100', this.cx + 0.15, 4.35, 0, { size: 0.28, color: C.ask, align: 'left' }); this.text(ax, 'primi 100', -7, this.cy + 0.26, 0, { size: 0.28, color: C.ask, align: 'left' });
+    this.text(ax, 'top 100', this.cx + 0.15, 4.35, 0, { size: 0.28, color: C.ask, align: 'left' }); this.text(ax, 'top 100', -7, this.cy + 0.26, 0, { size: 0.28, color: C.ask, align: 'left' });
     this.points = this.cells(g, f.list.length, { geometry: unitSphere });
     // where rejected instruments end up, one pile for each reason
     const why = {}, b = this.part('bins');
@@ -82,8 +82,8 @@ export class Watchlist extends Chapter {
       ids.forEach((id, j) => this.bin.set(id, [-7.2 + (j % 14) * 0.27, y - Math.floor(j / 14) * 0.27]));
       this.text(b, `${name}, ${ids.length}`, -7.3, y + 0.42, 0, { size: 0.27, color: C.dim, align: 'left', max: 5.6 });
     });
-    this.text(b, 'watchlist, 40 posti', 0.55, 3.97, 0, { size: 0.27, color: C.dim, align: 'left' });
-    this.over = this.text(b, 'oltre i 40 posti', 0.55, -1.63, 0, { size: 0.27, color: C.dim, align: 'left' });
+    this.text(b, 'watchlist, 40 places', 0.55, 3.97, 0, { size: 0.27, color: C.dim, align: 'left' });
+    this.over = this.text(b, 'beyond the 40 places', 0.55, -1.63, 0, { size: 0.27, color: C.dim, align: 'left' });
     this.seats = this.cells(b, 40, { lit: false });
     this.seats.to((i, put) => put(...this.seat(i), -0.1, 0.62, 0.62, 0.03, BLOCK), { dur: 0 });
   }
@@ -107,8 +107,8 @@ export class Watchlist extends Chapter {
       put(this.px[i], a.rank ? 6.5 : this.py[i], -2, 0.001, 0.001, 0.001, GREY);
     }, { dur, stagger: dur > 0.5 ? (i) => (place.get(i) ?? 0) * 0.014 : null, owner: this });
     this.dim(this.over, n > 40 ? 1 : 0, { dur: 0.2 });
-    this.math(`\\min(${n},\\, \\q{40}) = \\k{${kept}}`, n > 40 ? `${n - 40} società attive restano fuori: hanno un punteggio di attività più basso` : `${40 - n} posti liberi`);
-    this.tell('pass', `Oggi ne passano davvero ${this.good.length} su ${this.union.length}. Punteggio di attività: 101 − posizione, sommato sulle due classifiche.`);
+    this.math(`\\min(${n},\\, \\q{40}) = \\k{${kept}}`, n > 40 ? `${n - 40} active companies stay out: their activity score is lower` : `${40 - n} free places`);
+    this.tell('pass', `Today ${this.good.length} out of ${this.union.length} really pass. Activity score: 101 − position, added over the two lists.`);
   }
 
   // ---- step 3: who appeared when
@@ -126,8 +126,8 @@ export class Watchlist extends Chapter {
     this.memMap.position.set(-7 + W / 2, 0, 0); this.memMap.userData.grid = [D, R];
     g.add(this.memMap);
     this.band = this.outline(g, 0, -H / 2 - 0.12, P.stale * w, H / 2 + 0.12, 0.03, { color: C.ask, width: 1.8 });
-    this.now = this.text(g, 'oggi', 0, H / 2 + 0.42, 0, { size: 0.3, color: C.ask });
-    this.text(g, `90 giorni di mercato`, -7, -H / 2 - 0.45, 0, { size: 0.28, color: C.dim, align: 'left' });
+    this.now = this.text(g, 'today', 0, H / 2 + 0.42, 0, { size: 0.3, color: C.ask });
+    this.text(g, `90 market days`, -7, -H / 2 - 0.45, 0, { size: 0.28, color: C.dim, align: 'left' });
     this.stay = this.text(g, ' ', 7.4, -H / 2 - 0.8, 0, { size: 0.5, align: 'right' });
   }
   setWait(t) {
@@ -135,9 +135,9 @@ export class Watchlist extends Chapter {
     this.memMap.repaint(this.mem(t));
     const today = 89 + t, x = -7 + (90 + t) * this.mw, n = this.rows.filter((e) => e.last >= today - P.stale).length;
     this.band.position.x = x - P.stale * this.mw; this.now.position.x = x;
-    this.stay.setText(`${int(n)} ancora in memoria`, n ? C.ink : C.no);
-    this.tell('memory', t ? 'Lo screener non risponde: la lista precedente resta valida, ma invecchia.' : 'La finestra in oro copre gli ultimi 30 giorni.');
-    this.math(`\\text{oggi} - \\text{ultima scoperta} \\le \\q{30\\text{ giorni}}`, `Società viste almeno una volta in 90 giorni: ${this.rows.length}. Ancora in memoria: ${n}. Monitorate: ${Math.min(40, n)}.`);
+    this.stay.setText(`${int(n)} still in memory`, n ? C.ink : C.no);
+    this.tell('memory', t ? 'The screener does not answer: the previous list stays valid, but it ages.' : 'The gold window covers the last 30 days.');
+    this.math(`\\text{today} - \\text{last discovery} \\le \\q{30\\text{ days}}`, `Companies seen at least once in 90 days: ${this.rows.length}. Still in memory: ${n}. Monitored: ${Math.min(40, n)}.`);
     this.stage.dirty = true;
   }
 
@@ -146,8 +146,8 @@ export class Watchlist extends Chapter {
     const g = this.part('checks'), m = this.market;
     this.order = [...m.universe.core, ...m.primary.slice(6), ...m.universe.defensive, ...m.found.watch.map((e) => e.symbol)];
     const X = this.chx = (i) => -6.6 + i * 0.225 + (i >= 6 ? 0.2 : 0) + (i >= 17 ? 0.2 : 0) + (i >= 21 ? 0.2 : 0), Y = this.chy = (r) => 3.0 - r * 0.9 - (r === 6 ? 0.3 : 0);
-    [...CHECKS.map((c) => c[0]), 'candidato'].forEach((s, r) => this.text(g, s, -6.95, Y(r), 0, { size: 0.34, align: 'right', color: r === 6 ? C.ink : C.dim, max: 2.8 }));
-    [['core', 2.5], ['satelliti', 11], ['difensivi', 18.5], ['scoperta', 40]].forEach(([s, i], k) => this.text(g, s, X(i), 3.85, 0, { size: k === 0 || k === 2 ? 0.27 : 0.34, color: C.dim }));
+    [...CHECKS.map((c) => c[0]), 'candidate'].forEach((s, r) => this.text(g, s, -6.95, Y(r), 0, { size: 0.34, align: 'right', color: r === 6 ? C.ink : C.dim, max: 2.8 }));
+    [['core', 2.5], ['satellites', 11], ['defensive', 18.5], ['discovery', 40]].forEach(([s, i], k) => this.text(g, s, X(i), 3.85, 0, { size: k === 0 || k === 2 ? 0.27 : 0.34, color: C.dim }));
     this.grid = this.cells(g, this.order.length * 7);
     this.state = (i, r) => { const c = m.byName.get(this.order[i]); return r === 6 ? (c?.eligible ? 1 : 0) : !c ? (r === 0 ? 0 : -1) : CHECKS[r][1](c) ? 1 : 0; };
   }
@@ -159,10 +159,10 @@ export class Watchlist extends Chapter {
 
   targets() { const s = this.app.s; return s === 3 || s === 5 ? [this.grid] : s < 2 ? [this.points] : s === 2 ? [this.memMap] : []; }
   hover(hit) {
-    if (hit.object === this.points) { const a = this.list[hit.instanceId]; return `${a.kind}<br>${a.rank ? `volume: ${a.rank.volume ? a.rank.volume + 'º' : 'oltre 100'}, scambi: ${a.rank.trades ? a.rank.trades + 'º' : 'oltre 100'}` : 'fuori da entrambe le classifiche'}${a.rank && a.reject && a.reject !== a.kind ? '<br>escluso: ' + a.reject : ''}`; }
-    if (hit.object === this.memMap) { const [D, R] = hit.object.userData.grid, e = this.rows[Math.min(R - 1, Math.floor((1 - hit.uv.y) * R))]; return `Vista in ${e.days} giorni su ${D}<br>ultima volta: ${89 - e.last} giorni fa`; }
+    if (hit.object === this.points) { const a = this.list[hit.instanceId]; return `${a.kind}<br>${a.rank ? `volume: ${a.rank.volume ? ordinal(a.rank.volume) : 'beyond 100'}, trades: ${a.rank.trades ? ordinal(a.rank.trades) : 'beyond 100'}` : 'outside both lists'}${a.rank && a.reject && a.reject !== a.kind ? '<br>excluded: ' + a.reject : ''}`; }
+    if (hit.object === this.memMap) { const [D, R] = hit.object.userData.grid, e = this.rows[Math.min(R - 1, Math.floor((1 - hit.uv.y) * R))]; return `Seen on ${e.days} days out of ${D}<br>last time: ${89 - e.last} days ago`; }
     const n = this.order.length, i = hit.instanceId % n, r = Math.floor(hit.instanceId / n), c = this.market.byName.get(this.order[i]);
-    const v = r === 6 ? (c?.eligible ? 'candidato' : 'non idoneo') : r === 0 ? `${this.market.frames.get(this.order[i]).close.length} barre` : c ? `${CHECKS[r][0].split(' ')[0]}: ${CHECKS[r][2](c)}` : 'non calcolabile: storia troppo breve';
+    const v = r === 6 ? (c?.eligible ? 'candidate' : 'not eligible') : r === 0 ? `${this.market.frames.get(this.order[i]).close.length} bars` : c ? `${CHECKS[r][0].split(' ')[0]}: ${CHECKS[r][2](c)}` : 'cannot be computed: history too short';
     return `<div class="w">${this.order[i]}</div>${v}`;
   }
 }

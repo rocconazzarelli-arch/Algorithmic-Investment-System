@@ -58,14 +58,14 @@ class App {
 
   wire() {
     LESSONS.forEach((l, i) => $('chapters').append(el('button', { onclick: () => this.go(i, 0), title: l.title }, l.short, el('i'))));
-    ['Capire', 'Nel codice', 'Mettiti alla prova'].forEach((name, i) => $('modes').append(el('button', { onclick: () => this.go(this.c, i ? this.chapter.concepts + i - 1 : 0) }, name)));
+    ['Understand', 'In the code', 'Test yourself'].forEach((name, i) => $('modes').append(el('button', { onclick: () => this.go(this.c, i ? this.chapter.concepts + i - 1 : 0) }, name)));
     $('next').onclick = () => this.move(1);
     $('back').onclick = () => this.move(-1);
     $('again').onclick = () => this.replay();
     $('done').onclick = () => { this.toggleDone(); this.chapter?.doneLabel?.(); };
     $('open-book').onclick = () => this.book();
     $('close-book').onclick = () => this.book(false);
-    $('edition').textContent = EDITION + '. Esempi inventati, studio offline.';
+    $('edition').textContent = EDITION + '. Invented examples, offline study.';
     $('disclaimer').textContent = DISCLAIMER;
     $('note').addEventListener('input', () => { this.notes[this.c] = $('note').value; this.shell('save', { key: 'academy.note.' + this.c, value: $('note').value }); });
     $('export').onclick = () => this.shell('export', { text: this.exportText() });
@@ -193,8 +193,8 @@ class App {
   progress() {
     const on = this.studied.has(this.c);
     $('done').setAttribute('aria-pressed', on);
-    $('done').lastChild.textContent = `${on ? 'Studiato' : 'Da studiare'} · ${this.studied.size} di ${LESSONS.length}`;
-    $('done').title = on ? 'Togli il segno di capitolo studiato' : 'Segna il capitolo come studiato';
+    $('done').lastChild.textContent = `${on ? 'Studied' : 'To study'} · ${this.studied.size} of ${LESSONS.length}`;
+    $('done').title = on ? 'Remove the studied mark from this chapter' : 'Mark this chapter as studied';
     [...$('chapters').children].forEach((b, i) => b.classList.toggle('studied', this.studied.has(i)));
   }
 
@@ -270,14 +270,14 @@ class App {
     $('controls').replaceChildren(...(st.controls?.() || []).filter(Boolean));
     this.hint();
     [...$('modes').children].forEach((b, i) => (i === mode ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
-    $('count').textContent = `${this.s + 1} di ${n}`;
+    $('count').textContent = `${this.s + 1} of ${n}`;
     $('back').disabled = this.c === 0 && this.s === 0;
-    $('next').textContent = this.s < n - 1 ? 'Avanti' : this.c < LESSONS.length - 1 ? LESSONS[this.c + 1].short : 'Ricomincia';
+    $('next').textContent = this.s < n - 1 ? 'Next' : this.c < LESSONS.length - 1 ? LESSONS[this.c + 1].short : 'Start again';
     [...$('chapters').children].forEach((b, i) => {
       i === this.c ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
       b.lastChild.style.transform = `scaleX(${i === this.c ? (this.s + 1) / n : 0})`;
     });
-    $('book-chapter').textContent = `Capitolo ${this.c + 1}. ${ch.lesson.title}`;
+    $('book-chapter').textContent = `Chapter ${this.c + 1}. ${ch.lesson.title}`;
     $('note').value = this.notes[this.c];
     this.progress();
   }

@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     private func export(_ text: String) {
         let save = NSSavePanel()
-        save.nameFieldStringValue = "Il mio quaderno Stock Bot.txt"
+        save.nameFieldStringValue = "My Stock Bot notebook.txt"
         save.beginSheetModal(for: window) { answer in
             guard answer == .OK, let url = save.url else { return }
             do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { NSAlert(error: error).runModal() }
@@ -153,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     if s > 0 { _ = await js("await app.go(\(c), \(s))") }
                     await pause(0.3)
                     await shoot("\(c)-\(s)")
-                    let clipped = await js("const b = document.getElementById('body'), t = document.getElementById('text').getBoundingClientRect(), f = document.querySelector('#text footer').getBoundingClientRect(); return (b.scrollHeight - b.clientHeight > 6 ? 'testo da scorrere ' + b.clientHeight + '/' + b.scrollHeight + ' ' : '') + (f.bottom > t.bottom + 1 ? 'comandi oltre il bordo ' + Math.round(f.bottom - t.bottom) : '')")
+                    let clipped = await js("const b = document.getElementById('body'), t = document.getElementById('text').getBoundingClientRect(), f = document.querySelector('#text footer').getBoundingClientRect(); return (b.scrollHeight - b.clientHeight > 6 ? 'text to scroll ' + b.clientHeight + '/' + b.scrollHeight + ' ' : '') + (f.bottom > t.bottom + 1 ? 'controls past the edge ' + Math.round(f.bottom - t.bottom) : '')")
                     if !clipped.isEmpty { print("\(c)-\(s):", clipped) }
                 }
             }
@@ -189,28 +189,28 @@ func own(_ title: String, _ action: Selector, _ key: String = "", tag: Int = 0) 
     return i
 }
 add(NAME, [
-    NSMenuItem(title: "Informazioni su \(NAME)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""),
+    NSMenuItem(title: "About \(NAME)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""),
     .separator(),
-    NSMenuItem(title: "Nascondi", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
-    NSMenuItem(title: "Esci", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
+    NSMenuItem(title: "Hide \(NAME)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
+    NSMenuItem(title: "Quit \(NAME)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
 ])
-add("File", [own("Esporta i miei appunti…", #selector(AppDelegate.exportNotes(_:)), "e")])
-add("Modifica", [
-    NSMenuItem(title: "Annulla", action: Selector(("undo:")), keyEquivalent: "z"),
-    NSMenuItem(title: "Ripristina", action: Selector(("redo:")), keyEquivalent: "Z"),
+add("File", [own("Export My Notes…", #selector(AppDelegate.exportNotes(_:)), "e")])
+add("Edit", [
+    NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"),
+    NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"),
     .separator(),
-    NSMenuItem(title: "Taglia", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
-    NSMenuItem(title: "Copia", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
-    NSMenuItem(title: "Incolla", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
-    NSMenuItem(title: "Seleziona tutto", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
+    NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+    NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+    NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
+    NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
 ])
-let titles = ["Una macchina di decisioni", "Una watchlist che si rinnova", "Leggere il trend", "Il regime del mercato", "Il ranking", "La previsione logistica", "Validare senza sbirciare", "Quanto investire", "LLM + RAG: il revisore", "Un ordine non è un eseguito", "Tempo, limiti e manutenzione"]
-add("Capitoli", titles.enumerated().map { own("\($0 + 1). \($1)", #selector(AppDelegate.openChapter(_:)), $0 < 9 ? "\($0 + 1)" : "", tag: $0) } + [.separator(), own("Quaderno", #selector(AppDelegate.openNotebook(_:)), "j")])
-let full = NSMenuItem(title: "Schermo intero", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+let titles = ["A decision machine", "A watchlist that renews itself", "Reading the trend", "The market regime", "The ranking", "The logistic prediction", "Validating without peeking", "How much to invest", "LLM + RAG: the reviewer", "An order is not a fill", "Time, limits and maintenance"]
+add("Chapters", titles.enumerated().map { own("\($0 + 1). \($1)", #selector(AppDelegate.openChapter(_:)), $0 < 9 ? "\($0 + 1)" : "", tag: $0) } + [.separator(), own("Notebook", #selector(AppDelegate.openNotebook(_:)), "j")])
+let full = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
 full.keyEquivalentModifierMask = [.command, .control]
-add("Finestra", [
-    NSMenuItem(title: "Contrai", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
-    NSMenuItem(title: "Chiudi", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
+add("Window", [
+    NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
+    NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
     full,
 ])
 app.mainMenu = menu

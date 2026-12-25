@@ -75,11 +75,11 @@ export class Chapter {
   codeStep() {
     const { lesson } = this;
     return {
-      title: 'Nel codice',
-      body: `<p>Così il bot scrive l’idea di questo capitolo. I numeri <span class="ask">in oro</span> sono le soglie della strategia.</p><p class="lead">${esc(lesson.source)}</p>`,
+      title: 'In the code',
+      body: `<p>This is how the bot writes the idea of this chapter. The numbers <span class="ask">in gold</span> are the thresholds of the strategy.</p><p class="lead">${esc(lesson.source)}</p>`,
       controls: () => [
-        note('Estratto didattico abbreviato: non è codice eseguibile nell’app. Le formule e i limiti descrivono la versione v6.2; modifiche future del bot richiedono di aggiornare queste lezioni.'),
-        button('Apri il repository del sistema ↗', () => this.app.shell('open')),
+        note('Shortened teaching excerpt: it is not code that runs in the app. Formulas and limits describe version v6.2; future changes to the bot will require these lessons to be updated.'),
+        button('Open the system’s repository ↗', () => this.app.shell('open')),
       ],
       enter: () => { this.show([]); this.app.showCode(lesson.code); this.math(lesson.tex); },
     };
@@ -92,11 +92,11 @@ export class Chapter {
       body: '',
       controls: () => {
         const reply = el('p', { class: 'answer' }), done = button('', () => { app.toggleDone(); label(); }, true);
-        const label = () => { done.textContent = app.studied.has(app.c) ? 'Capitolo studiato ✓' : 'Segna come studiato'; };
+        const label = () => { done.textContent = app.studied.has(app.c) ? 'Chapter studied ✓' : 'Mark as studied'; };
         const list = lesson.choices.map((text, i) => el('button', { type: 'button', class: 'choice', onclick: () => {
           const right = i === lesson.correct;
           list.forEach((b, j) => { b.className = 'choice' + (j === i ? (right ? ' right' : ' wrong') : ''); b.firstChild.textContent = j === i ? (right ? '✓' : '✗') : '○'; b.setAttribute('aria-pressed', j === i); });
-          reply.innerHTML = `<span class="${right ? 'ok' : 'ask'}">${right ? 'Esatto.' : 'Riprova.'}</span> ${esc(lesson.answer)}`;
+          reply.innerHTML = `<span class="${right ? 'ok' : 'ask'}">${right ? 'Correct.' : 'Try again.'}</span> ${esc(lesson.answer)}`;
           app.reveal(); app.hint();
         } }, el('i', {}, '○'), el('span', {}, text)));
         label();

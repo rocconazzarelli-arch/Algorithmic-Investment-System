@@ -43,7 +43,7 @@ def original(academy):
     m.SATELLITE_UNIVERSE = [s for s in academy["primary"] if s.startswith("SAT")]
     m.GROUPS.clear()
     for symbol, group in academy["groups"].items():
-        if group != "altro":
+        if group != "other":
             m.GROUPS.setdefault(group, set()).add(symbol)
     bot = m.LongTermInvestmentBot.__new__(m.LongTermInvestmentBot)
     bot.current_satellite_universe = academy["universe"]["satellites"]

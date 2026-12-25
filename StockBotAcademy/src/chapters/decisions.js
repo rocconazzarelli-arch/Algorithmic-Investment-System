@@ -4,18 +4,18 @@ import { C } from '../engine/colors.js';
 import { slider, segment, int } from '../ui.js';
 
 // Six gates in a row. Every ball is an instrument of the invented market, and stops where the bot's rules stop it.
-const GATES = ['Scoperta', 'Dati e trend', 'Regime', 'Ranking', 'Pesi e ricerca', 'Broker e stato'], GAP = 3, gx = (i) => (i - 2.5) * GAP;
-const LABELS = ['Scoperta', 'Dati\ne trend', 'Regime', 'Ranking', 'Pesi e\nricerca', 'Broker\ne stato'];
+const GATES = ['Discovery', 'Data and trend', 'Regime', 'Ranking', 'Weights and research', 'Broker and state'], GAP = 3, gx = (i) => (i - 2.5) * GAP;
+const LABELS = ['Discovery', 'Data\nand trend', 'Regime', 'Ranking', 'Weights and\nresearch', 'Broker\nand state'];
 const SLOTS = [];
 for (let y = -7; y <= 7; y++) for (let z = -7; z <= 7; z++) SLOTS.push([y * 0.36, z * 0.36]);
 SLOTS.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 const STORY = [
-  'I titoli più attivi del giorno passano i controlli sugli strumenti. Al massimo 40 entrano nella watchlist, accanto agli universi configurati.',
-  'Servono 550 barre, prezzo, liquidità, trend favorevole, volatilità e drawdown entro i limiti.',
-  'Il mercato simulato è in RISK_ON: restano core e satelliti, i difensivi aspettano.',
-  'Un core e fino a tre satelliti, i primi in classifica. Mai più di due titoli dello stesso gruppo.',
-  'Il rischio decide quanto pesano. La ricerca sulle notizie può soltanto bloccare nuovi acquisti.',
-  'Si trasmette solo se il ribilanciamento è dovuto. Il piano termina dopo la verifica di esecuzioni e posizioni.',
+  'The day’s most active stocks go through the instrument checks. At most 40 enter the watchlist, next to the configured universes.',
+  'They need 550 bars, enough price and liquidity, a favourable trend, and volatility and drawdown within the limits.',
+  'The simulated market is in RISK_ON: core and satellites stay, the defensive ones wait.',
+  'One core and up to three satellites, the first in the ranking. Never more than two from the same group.',
+  'Risk decides how much they weigh. News research can only block new buying.',
+  'Orders are sent only if a rebalance is due. The plan ends once fills and positions have been checked.',
 ];
 
 export class Decisions extends Chapter {
@@ -27,7 +27,7 @@ export class Decisions extends Chapter {
     };
     this.hero = m.ranking[0].symbol;
     this.items = [
-      ...m.found.list.filter((a) => a.rank && !inWatch.has(a.id)).map((a) => ({ name: a.reject || 'società fuori dai primi 40', stop: 0 })),
+      ...m.found.list.filter((a) => a.rank && !inWatch.has(a.id)).map((a) => ({ name: a.reject || 'company outside the first 40', stop: 0 })),
       ...m.symbols.map((s) => ({ name: s, stop: stop(s) })),
     ].sort((a, b) => b.stop - a.stop || (b.name === this.hero) - (a.name === this.hero));
     this.left = GATES.map((_, g) => this.items.filter((i) => i.stop > g).length);
@@ -47,25 +47,25 @@ export class Decisions extends Chapter {
 
     this.steps = [
       {
-        body: '<p>Stock Bot è un allocatore di lungo periodo. Legge barre giornaliere completate, cerca trend e momentum, stima il rischio e costruisce un piano.</p><p>Un punteggio alto, da solo, non produce un ordine. Ogni pallina è un titolo inventato: quasi tutte si fermano prima della fine.</p>',
+        body: '<p>Stock Bot is a long-term allocator. It reads completed daily bars, looks for trend and momentum, estimates risk and builds a plan.</p><p>A high score alone does not produce an order. Each ball is an invented stock: almost all of them stop before the end.</p>',
         controls: () => [this.slot('legend')],
         enter: () => {
           this.show(['flow']); this.mode = 'all'; this.run(0.8);
-          this.tell('legend', 'I colori hanno sempre lo stesso significato: <span class="data">azzurro</span> i dati osservati, <span class="ok">verde</span> ciò che passa, <span class="no">rosso</span> ciò che si ferma, <span class="ask">oro</span> soglie e scelte, <span class="model">viola</span> medie e stime.');
+          this.tell('legend', 'Colours always mean the same thing: <span class="data">blue</span> for observed data, <span class="ok">green</span> for what passes, <span class="no">red</span> for what stops, <span class="ask">gold</span> for thresholds and choices, <span class="model">violet</span> for averages and estimates.');
           this.view(-32, 15);
-          this.math(this.lesson.tex, `${int(this.items.length)} strumenti entrano, ${this.left[5]} arrivano in fondo`);
+          this.math(this.lesson.tex, `${int(this.items.length)} instruments go in, ${this.left[5]} reach the end`);
         },
       },
       {
-        title: 'Un filtro alla volta',
-        body: '<p>Scoperta, dati, filtri: prima si stabilisce quali titoli sono valutabili. Poi regime, ranking, modello e rischio producono i pesi obiettivo.</p><p>La ricerca sulle notizie può soltanto bloccare nuovi acquisti.</p>',
-        controls: () => [slider('Segui il flusso', { min: 1, max: 6, value: this.gate ?? 4, format: (v) => GATES[v - 1] }, (v) => this.setGate(v)), this.slot('gate')],
+        title: 'One filter at a time',
+        body: '<p>Discovery, data, filters: first the bot decides which stocks can be evaluated. Then regime, ranking, model and risk produce the target weights.</p><p>News research can only block new buying.</p>',
+        controls: () => [slider('Follow the flow', { min: 1, max: 6, value: this.gate ?? 4, format: (v) => GATES[v - 1] }, (v) => this.setGate(v)), this.slot('gate')],
         enter: () => { this.show(['flow']); this.mode = 'all'; this.view(-40, 13); this.setGate(this.gate ?? 4); },
       },
       {
-        title: 'Un punteggio alto non basta',
-        body: `<p>Segui solo <span class="ask">${this.hero}</span>, il primo in classifica. Un controllo qualsiasi può fermarlo.</p><p>Il broker riceve ordini soltanto quando il ribilanciamento è dovuto; il piano termina dopo la verifica delle esecuzioni e delle posizioni.</p>`,
-        controls: () => [segment('Che cosa lo ferma?', [['6', 'Niente'], ['1', 'Dati'], ['2', 'Regime'], ['4', 'Ricerca'], ['5', 'Broker']], String(this.block ?? 4), (v) => this.setBlock(+v)), this.slot('block')],
+        title: 'A high score is not enough',
+        body: `<p>Follow only <span class="ask">${this.hero}</span>, first in the ranking. Any single check can stop it.</p><p>The broker receives orders only when a rebalance is due; the plan ends once fills and positions have been checked.</p>`,
+        controls: () => [segment('What stops it?', [['6', 'Nothing'], ['1', 'Data'], ['2', 'Regime'], ['4', 'Research'], ['5', 'Broker']], String(this.block ?? 4), (v) => this.setBlock(+v)), this.slot('block')],
         enter: () => { this.show(['flow']); this.mode = 'hero'; this.view(-24, 11); this.setBlock(this.block ?? 4); },
       },
     ];
@@ -103,16 +103,16 @@ export class Decisions extends Chapter {
     this.place(v); this.labels(v);
     this.tell('gate', STORY[v - 1]);
     const before = v > 1 ? this.left[v - 2] : this.items.length;
-    this.math(`\\text{${GATES[v - 1]}}: \\quad ${before} \\;\\to\\; \\k{${this.left[v - 1]}}`, before === this.left[v - 1] ? 'In questo esempio nessuno si ferma qui' : `${before - this.left[v - 1]} titoli si fermano a questo passaggio`);
+    this.math(`\\text{${GATES[v - 1]}}: \\quad ${before} \\;\\to\\; \\k{${this.left[v - 1]}}`, before === this.left[v - 1] ? 'In this example nobody stops here' : `${before - this.left[v - 1]} stocks stop at this step`);
   }
 
   setBlock(b) {
     this.block = b;
     this.run(0.2, Math.min(6, b + 1));
-    this.tell('block', { 6: 'Tutti i controlli passano: l’ordine viene inviato, eseguito e verificato.', 1: 'Per esempio una barra mancante o un trend rotto: il titolo non entra nemmeno in classifica.', 2: 'In RISK_OFF il bot guarda solo gli strumenti difensivi: il primo satellite resta fuori.', 4: 'Le notizie documentano un rischio materiale: niente nuovi acquisti, il capitale resta liquido.', 5: 'Mercato chiuso, saldo insufficiente o ordine non confermato: il piano resta in attesa.' }[b]);
-    this.math(b === 6 ? `\\text{primo in classifica} \\;\\wedge\\; \\k{\\text{tutti i controlli}} \\;\\to\\; \\text{ordine}` : `\\text{primo in classifica} \\;\\wedge\\; \\n{\\text{un veto}} \\;\\to\\; \\text{nessun acquisto}`, 'Il ranking è solo uno dei sei passaggi');
+    this.tell('block', { 6: 'Every check passes: the order is sent, filled and verified.', 1: 'For example a missing bar or a broken trend: the stock does not even enter the ranking.', 2: 'In RISK_OFF the bot looks only at defensive instruments: the first satellite stays out.', 4: 'The news documents a material risk: no new buying, the capital stays in cash.', 5: 'Market closed, not enough cash or an unconfirmed order: the plan waits.' }[b]);
+    this.math(b === 6 ? `\\text{first in the ranking} \\;\\wedge\\; \\k{\\text{every check}} \\;\\to\\; \\text{order}` : `\\text{first in the ranking} \\;\\wedge\\; \\n{\\text{one veto}} \\;\\to\\; \\text{no buying}`, 'The ranking is only one of the six steps');
   }
 
   targets() { return [this.balls]; }
-  hover(hit) { const i = this.items[hit.instanceId]; return `<div class="w">${i.name}</div>${i.stop === 6 ? 'arriva in fondo' : 'si ferma a: ' + GATES[i.stop]}`; }
+  hover(hit) { const i = this.items[hit.instanceId]; return `<div class="w">${i.name}</div>${i.stop === 6 ? 'reaches the end' : 'stops at: ' + GATES[i.stop]}`; }
 }

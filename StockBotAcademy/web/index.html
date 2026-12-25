@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,39 +8,39 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="loading">
-<canvas id="stage" aria-label="Scena in 3D"></canvas>
+<canvas id="stage" aria-label="3D scene"></canvas>
 <header id="bar">
-  <nav id="chapters" aria-label="Capitoli"></nav>
+  <nav id="chapters" aria-label="Chapters"></nav>
   <div id="tools">
-    <button id="done" aria-pressed="false" title="Segna il capitolo come studiato"><i></i><span></span></button>
-    <button id="open-book" aria-expanded="false" title="Apri il quaderno (Q)">Quaderno</button>
+    <button id="done" aria-pressed="false" title="Mark this chapter as studied"><i></i><span></span></button>
+    <button id="open-book" aria-expanded="false" title="Open the notebook (Q)">Notebook</button>
   </div>
 </header>
 <main id="text">
-  <nav id="modes" aria-label="Modalità di studio"></nav>
+  <nav id="modes" aria-label="Study modes"></nav>
   <h1 id="title"></h1>
   <div id="body"></div>
   <div id="controls"></div>
   <footer>
-    <button id="back">Indietro</button>
-    <button id="next">Avanti</button>
+    <button id="back">Back</button>
+    <button id="next">Next</button>
     <span id="count"></span>
-    <button id="again" title="Rivedi l’animazione (A)">Rivedi</button>
+    <button id="again" title="Play the animation again (A)">Replay</button>
   </footer>
 </main>
-<p id="fine">Dati simulati. Materiale educativo, non un consiglio d’investimento.</p>
+<p id="fine">Simulated data. Teaching material, not investment advice.</p>
 <div id="board" hidden></div>
 <div id="math" aria-live="off"><div class="eq"></div><div class="sub"></div></div>
 <div id="tip" role="tooltip" hidden></div>
-<aside id="book" aria-label="Il mio quaderno" inert>
-  <h2>Il mio quaderno</h2>
+<aside id="book" aria-label="My notebook" inert>
+  <h2>My notebook</h2>
   <label for="note" id="book-chapter"></label>
-  <textarea id="note" placeholder="Spiega questo concetto con parole tue…"></textarea>
-  <p class="saved">Salvato su questo Mac</p>
-  <div class="row"><button class="btn" id="export">Esporta i miei appunti</button><button class="btn" id="close-book">Chiudi</button></div>
+  <textarea id="note" placeholder="Explain this idea in your own words…"></textarea>
+  <p class="saved">Saved on this Mac</p>
+  <div class="row"><button class="btn" id="export">Export my notes</button><button class="btn" id="close-book">Close</button></div>
   <div class="about"><p id="edition"></p><p id="disclaimer"></p></div>
 </aside>
-<div id="loader"><p>Stock Bot + RAG + LLM</p><div><i></i></div><span>Preparo 61 titoli inventati</span></div>
+<div id="loader"><p>Stock Bot + RAG + LLM</p><div><i></i></div><span>Preparing 61 invented stocks</span></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

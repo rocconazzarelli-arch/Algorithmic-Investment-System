@@ -15,7 +15,7 @@ const NEWS = [
   [22, 'b2', 'Archive: revenue in the previous quarter', 'Archive piece on revenue and earnings in the previous quarter, published before the most recent results were available to the public.'],
   [5, 'c1', 'Another company warns on liquidity', 'A different company in the same sector warned about liquidity and debt. The note does not mention the company we are looking for.', true],
 ];
-export const documents = NEWS.map(([age, id, title, body, other]) => ({ id, age, title, text: title + '\n' + body, url: 'https://notizie.invalid/' + id, other: !!other }));
+export const documents = NEWS.map(([age, id, title, body, other]) => ({ id, age, title, text: title + '\n' + body, url: 'https://news.invalid/' + id, other: !!other }));
 
 export const words = (t) => t.toLowerCase().match(/[a-z0-9]+/g) || [];
 

@@ -12,15 +12,15 @@ export function random(seed) { // mulberry32
 }
 
 const letters = (n) => Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i));
-export const CORE = letters(6).map((l) => 'CORE-' + l), SAT = letters(11).map((l) => 'SAT-' + l), DEF = letters(4).map((l) => 'DIF-' + l);
+export const CORE = letters(6).map((l) => 'CORE-' + l), SAT = letters(11).map((l) => 'SAT-' + l), DEF = letters(4).map((l) => 'DEF-' + l);
 export const BENCHMARK = 'CORE-B';
 const GROUP = {};
-for (const s of ['CORE-A', 'CORE-B', 'CORE-F']) GROUP[s] = 'indici USA';
-for (const s of ['CORE-D', 'CORE-E']) GROUP[s] = 'internazionali';
-for (const s of ['CORE-C', 'SAT-A', 'SAT-B', 'SAT-C', 'SAT-D', 'SAT-E', 'SAT-F', 'SAT-G', 'SAT-J']) GROUP[s] = 'tecnologia';
-for (const s of ['DIF-A', 'DIF-B', 'DIF-C']) GROUP[s] = 'obbligazioni';
-GROUP['DIF-D'] = 'beni reali';
-export const groupOf = (s) => GROUP[s] || 'altro';
+for (const s of ['CORE-A', 'CORE-B', 'CORE-F']) GROUP[s] = 'US indices';
+for (const s of ['CORE-D', 'CORE-E']) GROUP[s] = 'international';
+for (const s of ['CORE-C', 'SAT-A', 'SAT-B', 'SAT-C', 'SAT-D', 'SAT-E', 'SAT-F', 'SAT-G', 'SAT-J']) GROUP[s] = 'technology';
+for (const s of ['DEF-A', 'DEF-B', 'DEF-C']) GROUP[s] = 'bonds';
+GROUP['DEF-D'] = 'real assets';
+export const groupOf = (s) => GROUP[s] || 'other';
 
 const PHASES = [[470, 0.15, 0.12], [150, -0.3, 0.23], [400, 0.24, 0.13], [120, -0.24, 0.2], [375, 0.2, 0.115]]; // days, yearly drift, yearly volatility
 
@@ -36,12 +36,12 @@ function prices(rng, market, { beta, drift, own, swing, start, volume }) {
 }
 
 // ---- the day's most active instruments, for ninety days
-const KINDS = [['società', 0.66], ['ETF o fondo', 0.17], ['prodotto a leva', 0.09], ['warrant, diritti o privilegiate', 0.08]];
+const KINDS = [['company', 0.66], ['ETF or fund', 0.17], ['leveraged product', 0.09], ['warrants, rights or preferreds', 0.08]];
 function discovery(rng) {
   const list = Array.from({ length: 420 }, (_, id) => {
     let u = rng.u(), kind = KINDS.at(-1)[0];
     for (const [k, p] of KINDS) { if (u < p) { kind = k; break; } u -= p; }
-    const size = rng.n() * 0.9 + (kind === 'società' ? 0 : 0.35);
+    const size = rng.n() * 0.9 + (kind === 'company' ? 0 : 0.35);
     return { id, kind, size, lean: rng.n() * 0.45, tradable: true, fractionable: rng.u() > 0.05, marginable: rng.u() > 0.04, exchange: rng.u() < 0.05 ? 'OTC' : 'NYSE', ipo: rng.u() < 0.03 };
   });
   for (const a of list) a.reject = acceptable(a);
@@ -75,7 +75,7 @@ export function makeMarket(seed = SEED) {
   [[0, 0.03, 0.004, 0, 100], [-0.08, 0.035, 0.045, 0.02, 95], [-0.18, 0.05, 0.11, 0.06, 90], [-0.03, 0.07, 0.13, 0.1, 150]].forEach(([beta, drift, own, swing, start], i) => add(DEF[i], { beta, drift, own, swing, start, volume: 4e6 }));
   const names = [];
   found.watch.forEach((e, i) => {
-    const s = 'SCO-' + String(i + 1).padStart(2, '0'), odd = i % 8;
+    const s = 'SCR-' + String(i + 1).padStart(2, '0'), odd = i % 8;
     e.symbol = s; names.push(s);
     add(s, { beta: rng.between(0.6, 1.7), drift: rng.between(-0.2, 0.14), own: odd === 3 ? rng.between(0.7, 0.95) : rng.between(0.2, 0.5), swing: rng.between(0.1, 0.6), start: odd === 5 ? rng.between(3, 8) : rng.between(20, 140), volume: odd === 6 ? 3e4 : 6e6 });
     if (odd === 1) { const f = frames.get(s), k = Math.floor(rng.between(180, 520)); frames.set(s, { close: f.close.slice(-k), volume: f.volume.slice(-k) }); }

@@ -12,13 +12,13 @@ export class Regime extends Chapter {
     this.names = this.market.primary; this.force = 0; this.weak = false;
     this.makeTiles(); this.makeSwitch(); this.makeShelves();
     const controls = () => [
-      segment('Benchmark', [['0', 'Benchmark favorevole'], ['1', 'Benchmark debole']], this.weak ? '1' : '0', (v) => { this.weak = v === '1'; this.update(0.4); }),
-      slider('Forza del mercato simulato', { min: -0.8, max: 0.6, step: 0.02, value: this.force, format: (v) => `${sign(v)} all’anno` }, (v) => { this.force = v; this.update(); }), this.slot('regime'),
+      segment('Benchmark', [['0', 'Favourable benchmark'], ['1', 'Weak benchmark']], this.weak ? '1' : '0', (v) => { this.weak = v === '1'; this.update(0.4); }),
+      slider('Strength of the simulated market', { min: -0.8, max: 0.6, step: 0.02, value: this.force, format: (v) => `${sign(v)} a year` }, (v) => { this.force = v; this.update(); }), this.slot('regime'),
     ];
     this.steps = [
       {
-        body: '<p>Il bot non guarda un titolo da solo. Prima conta quanti titoli dell’<b>universo primario</b> hanno un trend favorevole: questa quota è la <b>breadth</b>.</p><p>Sono 17 titoli stabili, non quelli più attivi del giorno. In <span class="ok">verde</span> chi passa le quattro condizioni.</p>',
-        controls: () => [slider('Forza del mercato simulato', { min: -0.8, max: 0.6, step: 0.02, value: this.force, format: (v) => `${sign(v)} all’anno` }, (v) => { this.force = v; this.update(); })],
+        body: '<p>The bot does not look at one stock alone. First it counts how many members of the <b>primary universe</b> have a favourable trend: that share is the <b>breadth</b>.</p><p>They are 17 stable instruments, not the most active of the day. The <span class="ok">green</span> ones pass all four conditions.</p>',
+        controls: () => [slider('Strength of the simulated market', { min: -0.8, max: 0.6, step: 0.02, value: this.force, format: (v) => `${sign(v)} a year` }, (v) => { this.force = v; this.update(); })],
         enter: () => {
           this.show(['tiles']); this.update();
           this.curves.forEach((c, i) => c.draw({ dur: 0.9, delay: 0.3 + i * 0.07, owner: this }));
@@ -26,14 +26,14 @@ export class Regime extends Chapter {
         },
       },
       {
-        title: 'Due condizioni, un interruttore',
-        body: '<p>Il regime è RISK_ON quando il benchmark supera i propri controlli di trend <b>e</b> almeno il <span class="ask">40%</span> dei titoli dell’universo primario ha trend favorevole. Altrimenti è RISK_OFF.</p>',
+        title: 'Two conditions, one switch',
+        body: '<p>The regime is RISK_ON when the benchmark passes its own trend checks <b>and</b> at least <span class="ask">40%</span> of the primary universe has a favourable trend. Otherwise it is RISK_OFF.</p>',
         controls,
         enter: () => { this.show(['switch']); this.update(0.9); this.frame({ box: [[-7.9, -3.6, 0], [7.9, 4.1, 1.2]], az: -17, el: 11, dur: 1.5 }); },
       },
       {
-        title: 'Il regime sceglie lo scaffale',
-        body: '<p>RISK_ON seleziona un core ETF e fino a tre satelliti. RISK_OFF cerca fino a tre strumenti difensivi eleggibili oppure mantiene liquidità.</p><p>Un regime favorevole permette di valutare il rischio; non garantisce un mercato in crescita.</p>',
+        title: 'The regime chooses the shelf',
+        body: '<p>RISK_ON selects one core ETF and up to three satellites. RISK_OFF looks for up to three eligible defensive instruments, or stays in cash.</p><p>A favourable regime allows risk to be considered; it does not guarantee a rising market.</p>',
         controls: () => [segment('Regime', [['RISK_ON', 'RISK_ON'], ['RISK_OFF', 'RISK_OFF']], this.shelf ?? 'RISK_ON', (v) => this.setShelf(v)), this.slot('shelf')],
         enter: () => { this.show(['shelves']); this.frame({ box: [[-7.8, -3.3, 0], [7.8, 4.3, 1.4]], az: -20, el: 13, dur: 1.5 }); this.setShelf(this.shelf ?? 'RISK_ON', 1); },
       },
@@ -59,12 +59,12 @@ export class Regime extends Chapter {
     const order = ok.map((o, i) => [o.ok, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((o) => o[1]), w = 14 / ok.length;
     this.blocks.to((i, put) => { const k = order.indexOf(i), yes = ok[i].ok, z = yes ? 0.9 : 0.12; put(-7 + (k + 0.5) * w, -1.7, z / 2, w - 0.1, 0.95, z, yes ? OK : BLOCK); }, { dur, owner: this });
     this.share.setText(pct(breadth), breadth >= P.breadth ? C.ok : C.no).at(-7 + Math.max(0.9, good * w) - 0.1, -0.5, 0.4);
-    const paint = (box, yes) => { box.line.material.color.set(yes ? C.ok : C.no); box.value.setText(yes ? 'vero' : 'falso', yes ? C.ok : C.no); };
+    const paint = (box, yes) => { box.line.material.color.set(yes ? C.ok : C.no); box.value.setText(yes ? 'true' : 'false', yes ? C.ok : C.no); };
     paint(this.boxB, bench); paint(this.boxA, breadth >= P.breadth);
     this.verdict.setText(on ? 'RISK_ON' : 'RISK_OFF', on ? C.ok : C.ask);
-    this.tell('regime', on ? 'Entrambe le condizioni sono vere.' : !bench && breadth < P.breadth ? 'Non è vera nessuna delle due.' : bench ? 'Il benchmark sale quasi da solo: troppo pochi titoli lo accompagnano.' : 'Molti titoli salgono, ma il benchmark no.');
-    if (this.app.s === 0) this.math(`\\text{breadth} = \\frac{\\k{${good}}}{${ok.length}} = ${tpct(breadth)}`, `${good} titoli su ${ok.length} passano tutte e quattro le condizioni di trend`);
-    else this.math(`${bench ? '\\k{\\text{vero}}' : '\\n{\\text{falso}}'} \\;\\wedge\\; \\big(${tnum(breadth)} \\ge \\q{0{,}40}\\big) \\;\\Rightarrow\\; \\text{RISK\\_${on ? 'ON' : 'OFF'}}`, `${good} titoli su ${ok.length} hanno trend favorevole. Il benchmark è ${BENCHMARK}, uno di loro.`);
+    this.tell('regime', on ? 'Both conditions are true.' : !bench && breadth < P.breadth ? 'Neither condition is true.' : bench ? 'The benchmark rises almost alone: too few stocks follow it.' : 'Many stocks rise, but the benchmark does not.');
+    if (this.app.s === 0) this.math(`\\text{breadth} = \\frac{\\k{${good}}}{${ok.length}} = ${tpct(breadth)}`, `${good} out of ${ok.length} pass all four trend conditions`);
+    else this.math(`${bench ? '\\k{\\text{true}}' : '\\n{\\text{false}}'} \\;\\wedge\\; \\big(${tnum(breadth)} \\ge \\q{0.40}\\big) \\;\\Rightarrow\\; \\text{RISK\\_${on ? 'ON' : 'OFF'}}`, `${good} out of ${ok.length} have a favourable trend. The benchmark is ${BENCHMARK}, one of them.`);
   }
 
   // ---- step 1
@@ -88,18 +88,18 @@ export class Regime extends Chapter {
     this.share = this.text(g, ' ', 0, 0, 0, { size: 0.62 });
     const x = -7 + 14 * P.breadth;
     this.lines(g, [x, -2.5, 0.96, x, -0.95, 0.96], { color: C.ask, width: 2.4 });
-    this.text(g, 'soglia 40%', x, -2.8, 0.96, { size: 0.32, color: C.ask });
-    this.text(g, 'breadth: titoli con trend favorevole', -7, -3.5, 0.96, { size: 0.28, color: C.dim, align: 'left' });
+    this.text(g, '40% threshold', x, -2.8, 0.96, { size: 0.32, color: C.ask });
+    this.text(g, 'breadth: share with a favourable trend', -7, -3.5, 0.96, { size: 0.28, color: C.dim, align: 'left' });
     const box = (cx, name) => { this.text(g, name, cx, 3.45, 0, { size: 0.34, color: C.dim }); return { line: this.outline(g, cx - 1.9, 1.7, cx + 1.9, 3.05, 0, { width: 2 }), value: this.text(g, ' ', cx, 2.35, 0, { size: 0.5 }) }; };
-    this.boxB = box(-5.0, 'benchmark in trend'); this.boxA = box(-0.3, 'breadth ≥ 40%');
-    this.text(g, 'e', -2.65, 2.38, 0, { size: 0.46, color: C.dim }); this.text(g, '→', 2.3, 2.38, 0, { size: 0.5, color: C.dim });
+    this.boxB = box(-5.0, 'benchmark trend OK'); this.boxA = box(-0.3, 'breadth ≥ 40%');
+    this.text(g, 'and', -2.65, 2.38, 0, { size: 0.4, color: C.dim }); this.text(g, '→', 2.3, 2.38, 0, { size: 0.5, color: C.dim });
     this.verdict = this.text(g, ' ', 5.1, 2.35, 0, { size: 0.86, max: 4.6 });
   }
 
   // ---- step 3: the real selection on the invented market
   makeShelves() {
     const g = this.part('shelves'), m = this.market, by = (list, n) => list.map((s) => m.byName.get(s)).filter((c) => c?.eligible).sort((a, b) => b.score - a.score).slice(0, n);
-    this.shelves = [['core', by(m.universe.core, 5), -6.9], ['satelliti', by(m.universe.satellites, 9), -2.55], ['difensivi', by(m.universe.defensive, 4), 5.4]];
+    this.shelves = [['core', by(m.universe.core, 5), -6.9], ['satellites', by(m.universe.satellites, 9), -2.55], ['defensive', by(m.universe.defensive, 4), 5.4]];
     this.books = this.shelves.flatMap(([kind, list, x]) => list.map((c, i) => ({ c, kind, x: x + i * 0.8 })));
     this.shelfCells = this.cells(g, this.books.length);
     this.shelves.forEach(([kind, list, x]) => { this.text(g, kind, x - 0.3, 3.95, 0, { size: 0.36, color: C.dim, align: 'left' }); this.lines(g, [x - 0.4, -2, 0, x + list.length * 0.8 - 0.4, -2, 0]); });
@@ -110,18 +110,18 @@ export class Regime extends Chapter {
     this.shelf = regime;
     const on = regime === 'RISK_ON', plan = this.app.planFor(regime), picked = new Set(plan.chosen), groups = {};
     plan.chosen.forEach((c) => { groups[c.group] = (groups[c.group] || 0) + 1; });
-    const active = (b) => (b.kind === 'difensivi') !== on, last = Math.min(...plan.chosen.filter((c) => !on || !this.market.universe.core.includes(c.symbol)).map((c) => c.score));
-    const full = (b) => active(b) && !picked.has(b.c) && b.kind === 'satelliti' && b.c.score > last;
+    const active = (b) => (b.kind === 'defensive') !== on, last = Math.min(...plan.chosen.filter((c) => !on || !this.market.universe.core.includes(c.symbol)).map((c) => c.score));
+    const full = (b) => active(b) && !picked.has(b.c) && b.kind === 'satellites' && b.c.score > last;
     this.shelfCells.to((i, put) => { const b = this.books[i], h = b.c.score * 0.052, yes = picked.has(b.c); put(b.x, -2 + h / 2, yes ? 0.5 : 0, 0.58, h, 0.5, yes ? OK : full(b) ? mix(BLOCK, NO, 0.7) : active(b) ? GREY : BLOCK); }, { dur, stagger: (i) => i * 0.03, owner: this });
     this.books.forEach((b, i) => this.bookTags[i].setText(b.c.symbol, picked.has(b.c) ? C.ink : C.dim));
     const skipped = this.books.filter(full).map((b) => b.c.symbol);
-    this.tell('shelf', on ? `${skipped.length ? `<span class="no">${skipped.join(', ')}</span>: punteggio alto, ma il gruppo ha già due titoli. ` : ''}Le altezze sono i punteggi del ranking.` : 'Solo i difensivi in trend possono entrare. Se non ce ne sono, resta tutto liquido.');
-    this.math(on ? `1 \\text{ core} + 3 \\text{ satelliti} \\;\\to\\; \\k{\\text{${plan.chosen.map((c) => c.symbol).join(', ')}}}` : `\\le 3 \\text{ difensivi} \\;\\to\\; \\k{\\text{${plan.chosen.map((c) => c.symbol).join(', ') || 'liquidità'}}}`, on ? 'Al massimo quattro posizioni e due titoli per gruppo' : 'Un mercato debole riduce le scelte, non obbliga a comprare');
+    this.tell('shelf', on ? `${skipped.length ? `<span class="no">${skipped.join(', ')}</span>: a high score, but the group already has two members. ` : ''}Heights are the ranking scores.` : 'Only defensive instruments with a good trend can enter. If there are none, everything stays in cash.');
+    this.math(on ? `1 \\text{ core} + 3 \\text{ satellites} \\;\\to\\; \\k{\\text{${plan.chosen.map((c) => c.symbol).join(', ')}}}` : `\\le 3 \\text{ defensive} \\;\\to\\; \\k{\\text{${plan.chosen.map((c) => c.symbol).join(', ') || 'cash'}}}`, on ? 'At most four positions, and two from the same group' : 'A weak market narrows the choice, it does not force any buying');
   }
 
   targets() { return this.app.s === 2 ? [this.shelfCells] : this.app.s === 1 || this.app.s === 4 ? [this.blocks] : []; }
   hover(hit) {
     if (hit.object === this.blocks) return `<div class="w">${this.names[hit.instanceId]}</div>`;
-    const b = this.books[hit.instanceId]; return `<div class="w">${b.c.symbol}</div>punteggio ${num(b.c.score, 1)}<br>gruppo: ${b.c.group}`;
+    const b = this.books[hit.instanceId]; return `<div class="w">${b.c.symbol}</div>score ${num(b.c.score, 1)}<br>group: ${b.c.group}`;
   }
 }

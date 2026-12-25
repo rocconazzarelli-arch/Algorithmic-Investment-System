@@ -6,7 +6,7 @@ export const P = {
   positions: 4, perGroup: 2, cap: 0.35, investedOn: 0.9, investedOff: 0.8, cash: 0.1, targetVol: 0.15, drift: 0.04, minWeight: 0.05,
   horizon: 63, gap: 5, minRows: 500, minAuc: 0.52, top: 100, watch: 40, stale: 30, minPrice: 10, breadth: 0.4, openDelay: 30, closeBuffer: 60, weakDays: 3, loop: 300,
 };
-export const FEATURES = ['rendimento 21', 'rendimento 63', 'rendimento 126', '12 mesi − 1', 'distanza SMA50', 'distanza SMA200', 'volatilità 21', 'volatilità 63', 'drawdown 252', 'volume relativo'];
+export const FEATURES = ['return 21', 'return 63', 'return 126', '12 months − 1', 'SMA50 distance', 'SMA200 distance', 'volatility 21', 'volatility 63', 'drawdown 252', 'relative volume'];
 const YEAR = Math.sqrt(252);
 
 export const mean = (a) => { let s = 0; for (const v of a) s += v; return s / a.length; };
@@ -239,17 +239,17 @@ export function sizeTargets(vols, cov, regime) {
 }
 
 export function acceptable(a) { // _asset_is_discovery_candidate, on invented instruments
-  if (!(a.tradable && a.fractionable && a.marginable)) return 'non negoziabile a frazioni o a margine';
-  if (a.exchange === 'OTC') return 'mercato OTC';
-  if (a.ipo) return 'offerta troppo recente';
-  if (a.kind !== 'società') return a.kind;
+  if (!(a.tradable && a.fractionable && a.marginable)) return 'not fractionable or not marginable';
+  if (a.exchange === 'OTC') return 'OTC market';
+  if (a.ipo) return 'offering too recent';
+  if (a.kind !== 'company') return a.kind;
   return '';
 }
 
 export function tradingWindow(minute, close = 16 * 60) { // _trading_window; minutes after midnight in New York
   const open = 9 * 60 + 30;
-  if (minute < open || minute >= close) return 'chiuso';
-  if (minute < open + P.openDelay) return 'attesa';
-  if (minute > close - P.closeBuffer) return 'tardi';
+  if (minute < open || minute >= close) return 'closed';
+  if (minute < open + P.openDelay) return 'early';
+  if (minute > close - P.closeBuffer) return 'late';
   return 'ok';
 }

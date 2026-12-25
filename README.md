@@ -88,7 +88,7 @@ sends orders. Build and setup: [StockBotApp/README.md](StockBotApp/README.md).
 
 ### Stock Bot + RAG + LLM · Learn the system
 
-[Stock Bot + RAG + LLM](StockBotAcademy/README.md) is a separate offline macOS app with eleven Italian lessons,
+[Stock Bot + RAG + LLM](StockBotAcademy/README.md) is a separate offline macOS app with eleven lessons,
 animated mathematical illustrations, quizzes, saved progress and a personal notebook. It explains the actual
 v6.2 strategy and its limits using synthetic examples; it never accesses credentials or sends orders.
 Build with `zsh StockBotAcademy/build.sh` to install it on the Desktop.
@@ -100,7 +100,7 @@ Build with `zsh StockBotAcademy/build.sh` to install it on the Desktop.
 | Follow the portfolio | Learn the algorithm |
 | :--- | :--- |
 | SwiftUI + Swift Charts | AppKit + Three.js + KaTeX |
-| Live account value, allocation, positions and orders | 11 Italian chapters, moving mathematics, quizzes and a notebook |
+| Live account value, allocation, positions and orders | 11 chapters, moving mathematics, quizzes and a notebook |
 | GET requests only; refreshes every 60 seconds | Offline; no credentials, broker or model calls |
 | [Dashboard setup](StockBotApp/README.md) | [Lessons, build and credits](StockBotAcademy/README.md) |
 

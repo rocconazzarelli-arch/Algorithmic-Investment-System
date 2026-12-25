@@ -2,9 +2,9 @@ import { Chapter, col, mix, BLOCK, GREY, DATA, ASK, INK, MODEL } from './base.js
 import { unitSphere } from '../engine/actors.js';
 import { C } from '../engine/colors.js';
 import { WEIGHTS, percentile } from '../model/bot.js';
-import { slider, segment, button, row, num, tnum, pct, sign } from '../ui.js';
+import { slider, segment, button, row, num, tnum, pct, sign, ordinal } from '../ui.js';
 
-const PARTS = [['3 mesi', '#8CC7EE'], ['6 mesi', C.data], ['12 mesi − 1', '#2A6E9F'], ['rendimento / volatilità', C.ink], ['drawdown', '#97979A'], ['modello', C.model]];
+const PARTS = [['3 months', '#8CC7EE'], ['6 months', C.data], ['12 months − 1', '#2A6E9F'], ['return / volatility', C.ink], ['drawdown', '#97979A'], ['model', C.model]];
 const fmt = (j, v) => (j === 3 ? num(v, 2) : j === 5 ? pct(v) : sign(v, pct, 1));
 
 export class Ranking extends Chapter {
@@ -13,22 +13,22 @@ export class Ranking extends Chapter {
     this.makeDots(); this.makeBars();
     this.steps = [
       {
-        body: `<p>I titoli eleggibili sono confrontati attraverso <b>percentili</b>. In alto i valori veri, in basso il posto in fila: conta solo l’ordine, non la distanza.</p><p>Così un valore eccezionale non schiaccia tutti gli altri. In <span class="ask">oro</span> ${this.hero.symbol}.</p>`,
-        controls: () => [segment('Caratteristica', PARTS.map((p, i) => [String(i), p[0]]), String(this.dimn), (v) => { this.dimn = +v; this.dropDots(); })],
+        body: `<p>Eligible stocks are compared through <b>percentiles</b>. The real values are at the top, the place in the queue at the bottom: only the order counts, not the distance.</p><p>This way one exceptional value does not flatten all the others. ${this.hero.symbol} is in <span class="ask">gold</span>.</p>`,
+        controls: () => [segment('Feature', PARTS.map((p, i) => [String(i), p[0]]), String(this.dimn), (v) => { this.dimn = +v; this.dropDots(); })],
         enter: () => { this.show(['dots']); this.frame({ box: [[-7.8, -3.7, -0.6], [7.8, 3.9, 0.6]], az: -12, el: 8, dur: 1.5 }); this.dropDots(0.7); },
       },
       {
-        title: 'Sei ranghi, un punteggio',
-        body: '<p>Il <span class="data">momentum</span> pesa complessivamente il 70%, il rendimento corretto per volatilità il 15%, il drawdown il 5% e il <span class="model">modello</span> validato il 10%.</p><p>Ogni colonna è un titolo. Sposta il percentile del modello di <span class="ask">' + this.hero.symbol + '</span> e guarda la classifica riordinarsi.</p>',
-        controls: () => [this.mlCtl = slider('Percentile ML dell’esempio', { min: 0, max: 1, step: 0.01, value: this.ml ?? this.hero.q[5], format: (v) => pct(v) }, (v) => { this.ml = v; this.setBars(0.3); }), this.slot('hero')],
+        title: 'Six ranks, one score',
+        body: '<p><span class="data">Momentum</span> weighs 70% in total, volatility-adjusted return 15%, drawdown 5% and the validated <span class="model">model</span> 10%.</p><p>Each column is a stock. Move the model percentile of <span class="ask">' + this.hero.symbol + '</span> and watch the ranking reorder itself.</p>',
+        controls: () => [this.mlCtl = slider('ML percentile of the example', { min: 0, max: 1, step: 0.01, value: this.ml ?? this.hero.q[5], format: (v) => pct(v) }, (v) => { this.ml = v; this.setBars(0.3); }), this.slot('hero')],
         enter: () => { this.gone = 0; this.trust = true; this.show(['bars']); this.view(); this.setBars(0.9, true); },
       },
       {
-        title: 'Un ranking cambia anche quando cambiano i concorrenti',
-        body: '<p>Togli il primo: nessun prezzo si muove, eppure i punteggi cambiano, perché ogni caratteristica è un rango nell’insieme eleggibile.</p><p>Se il modello non supera la validazione, la sua probabilità diventa 0,5 prima di calcolare i percentili. Non può salvare un titolo escluso dai filtri.</p>',
+        title: 'A ranking also changes when the rivals change',
+        body: '<p>Remove the first: no price moves, yet the scores change, because each feature is a rank within the eligible set.</p><p>If the model does not pass validation, its probability becomes 0.5 before the percentiles are computed. It cannot rescue a stock excluded by the filters.</p>',
         controls: () => [
-          row(button('Togli il primo', () => { this.gone = Math.min(this.all.length - 3, this.gone + 1); this.setBars(0.7); }, true), button('Rimetti tutti', () => { this.gone = 0; this.setBars(0.7); })),
-          segment('Modello', [['1', 'Validato'], ['0', 'Non validato']], this.trust ? '1' : '0', (v) => { this.trust = v === '1'; this.setBars(0.7); }), this.slot('rivals')],
+          row(button('Remove the first', () => { this.gone = Math.min(this.all.length - 3, this.gone + 1); this.setBars(0.7); }, true), button('Put them all back', () => { this.gone = 0; this.setBars(0.7); })),
+          segment('Model', [['1', 'Validated'], ['0', 'Not validated']], this.trust ? '1' : '0', (v) => { this.trust = v === '1'; this.setBars(0.7); }), this.slot('rivals')],
         enter: () => { this.ml = null; this.show(['bars']); this.view(-9); this.setBars(0.9); },
       },
     ];
@@ -51,14 +51,14 @@ export class Ranking extends Chapter {
   }
   dropDots(delay = 0.1) {
     const j = this.dimn, raw = this.all.map((c) => c.raw[j]), q = percentile(raw), lo = Math.min(...raw), hi = Math.max(...raw), x = (v) => -7 + ((v - lo) / (hi - lo || 1)) * 14, h = this.all.indexOf(this.hero);
-    this.title.setText(PARTS[j][0] + ', valore vero'); this.ends[0].setText(fmt(j, lo)); this.ends[1].setText(fmt(j, hi));
+    this.title.setText(PARTS[j][0] + ', real value'); this.ends[0].setText(fmt(j, lo)); this.ends[1].setText(fmt(j, hi));
     const put = (y, at) => (i, p) => { const s = i === h ? 0.2 : 0.13; p(at(i), y, 0, s, s, s, i === h ? ASK : j === 5 ? MODEL : j > 2 ? INK : DATA); };
     this.top.to(put(1.9, (i) => x(raw[i])), { dur: 0.6, owner: this });
     this.dots.to(put(1.9, (i) => x(raw[i])), { dur: 0.6, owner: this, done: () => this.dots.to(put(-2.2, (i) => -7 + q[i] * 14), { dur: 1.1, delay, stagger: (i) => q[i] * 0.8, owner: this }) });
     this.tag.at(x(raw[h]), Math.abs(x(raw[h])) > 5.6 ? 2.9 : 2.45, 0);
     this.ties.forEach((c, i) => { const a = x(raw[i]), b = -7 + q[i] * 14; c.set(Array.from({ length: 13 }, (_, k) => { const t = k / 12, e = t * t * (3 - 2 * t); return [a + (b - a) * e, 1.9 - 4.1 * t, -0.05]; })); c.cut(0); this.play({ dur: 1.1, delay: 0.6 + delay + q[i] * 0.8, run: (k) => c.cut(k) }); });
     const n = raw.length, r = Math.round(q[h] * n);
-    this.math(`q = \\frac{\\text{posto in fila}}{\\text{titoli}} = \\frac{${tnum(q[h] * n, q[h] * n === r ? 0 : 1)}}{${n}} = \\q{${tnum(q[h])}}`, j === 5 ? `Solo ${this.all.filter((c) => c.prediction.valid).length} titoli su ${n} hanno un modello validato: gli altri valgono tutti 0,5 e si dividono lo stesso posto` : `${this.hero.symbol} vale ${fmt(j, raw[h])}`);
+    this.math(`q = \\frac{\\text{place in the queue}}{\\text{stocks}} = \\frac{${tnum(q[h] * n, q[h] * n === r ? 0 : 1)}}{${n}} = \\q{${tnum(q[h])}}`, j === 5 ? `Only ${this.all.filter((c) => c.prediction.valid).length} stocks out of ${n} have a validated model: the others are all worth 0.5 and share the same place` : `${this.hero.symbol}: ${fmt(j, raw[h])}`);
   }
 
   // ---- step 2 and 3: stacked scores
@@ -87,12 +87,12 @@ export class Ranking extends Chapter {
     const h = list[place.get(this.hero)];
     if (this.app.s === 2) {
       const now = list[0], before = now.c.score;
-      this.tell('rivals', `In testa c’è ${now.c.symbol}: ${num(now.score, 1)} punti, con tutti i concorrenti ne aveva ${num(before, 1)}.`);
-      return this.math(this.lesson.tex, `${list.length} titoli in gara${this.trust ? '' : ', tutti con probabilità 0,5'}`);
+      this.tell('rivals', `${now.c.symbol} leads with ${num(now.score, 1)} points; with every rival in, it had ${num(before, 1)}.`);
+      return this.math(this.lesson.tex, `${list.length} stocks compete${this.trust ? '' : ', all with probability 0.5'}`);
     }
     if (h) {
-      this.tell('hero', `${this.hero.symbol} è ${place.get(this.hero) + 1}º su ${list.length}. Un punteggio di ${num(h.score, 0)} non è una probabilità del ${num(h.score, 0)}%.`);
-      this.math(`\\text{score} = 100\\,\\big(${WEIGHTS.map((w, j) => `${tnum(w)}\\cdot${['\\d', '\\d', '\\d', '', '', '\\v'][j]}{${tnum(h.q[j])}}`).join(' + ')}\\big) = \\q{${tnum(h.score, 1)}}`, 'Pesi fissi, percentili calcolati sul mercato simulato');
+      this.tell('hero', `${this.hero.symbol} is ${ordinal(place.get(this.hero) + 1)} out of ${list.length}. A score of ${num(h.score, 0)} is not a ${num(h.score, 0)}% probability.`);
+      this.math(`\\text{score} = 100\\,\\big(${WEIGHTS.map((w, j) => `${tnum(w)}\\cdot${['\\d', '\\d', '\\d', '', '', '\\v'][j]}{${tnum(h.q[j])}}`).join(' + ')}\\big) = \\q{${tnum(h.score, 1)}}`, 'Fixed weights, percentiles computed on the simulated market');
     }
   }
 
@@ -100,6 +100,6 @@ export class Ranking extends Chapter {
   hover(hit) {
     if (hit.object !== this.stack) { const c = this.all[hit.instanceId]; return `<div class="w">${c.symbol}</div>${PARTS[this.dimn][0]}: ${fmt(this.dimn, c.raw[this.dimn])}<br>percentile ${pct(c.q[this.dimn])}`; }
     const c = this.all[Math.floor(hit.instanceId / 6)], j = hit.instanceId % 6;
-    return `<div class="w">${c.symbol}</div>${PARTS[j][0]}: ${fmt(j, c.raw[j])}<br>${pct(WEIGHTS[j])} del punteggio${j === 5 && !c.prediction.valid ? '<br>modello non validato: vale 0,5' : ''}`;
+    return `<div class="w">${c.symbol}</div>${PARTS[j][0]}: ${fmt(j, c.raw[j])}<br>${pct(WEIGHTS[j])} of the score${j === 5 && !c.prediction.valid ? '<br>model not validated: counts as 0.5' : ''}`;
   }
 }

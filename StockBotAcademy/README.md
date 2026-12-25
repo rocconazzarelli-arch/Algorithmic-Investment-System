@@ -2,7 +2,7 @@
 
 # Stock Bot + RAG + LLM
 
-An offline macOS app that explains Stock Bot v6.2 with moving mathematics. Eleven chapters in Italian follow one
+An offline macOS app that explains Stock Bot v6.2 with moving mathematics. Eleven chapters follow one
 decision from the first list of companies to the confirmed order: discovery, trend, market regime, ranking, logistic
 regression, purged walk-forward validation, position sizing, news retrieval (RAG) with an LLM reviewer, order
 reconciliation and running time.
@@ -18,8 +18,8 @@ the drawings are new.
 
 <img src="docs/app.webp" alt="The app moving through four lessons: the choice of the stocks, the training windows, the ranking of the news and the training of the model" width="100%">
 
-Each chapter has three parts: **Capire** (3 or 4 steps, each with one idea and something to move), **Nel codice** (a
-short excerpt of the strategy) and **Mettiti alla prova** (one question). Colours keep one meaning everywhere: blue is
+Each chapter has three parts: **Understand** (3 or 4 steps, each with one idea and something to move), **In the code** (a
+short excerpt of the strategy) and **Test yourself** (one question). Colours keep one meaning everywhere: blue is
 observed data, green passes, red is stopped or at risk, gold is a threshold or what you are moving, violet is an
 average or an estimate.
 
