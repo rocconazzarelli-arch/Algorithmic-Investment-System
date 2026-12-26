@@ -2,6 +2,7 @@ import { THREE, Text3, disposeTree, fade, setOpacity, Cells, Curve, FatLines, di
 import { ease } from '../engine/anim.js';
 import { C } from '../engine/colors.js';
 import { el, button, note, esc } from '../ui.js';
+import { say } from '../words.js';
 
 export const col = (c) => new THREE.Color(c);
 export const DARK = col('#17191D'), BLOCK = col(C.block), GREY = col('#54575E'), INK = col(C.ink), DATA = col(C.data), NO = col(C.no), ASK = col(C.ask), OK = col(C.ok), MODEL = col(C.model);
@@ -18,6 +19,7 @@ export class Chapter {
     this.stage.scene.add(this.g);
     this.parts = {};
     this.notes = {};
+    this.handles = [];
     this.alive = true;
   }
 
@@ -64,7 +66,44 @@ export class Chapter {
 
   // A line of text among the controls that a scene can rewrite at any time.
   slot(name) { return this.notes[name] ??= note(''); }
-  tell(name, content) { const n = this.slot(name); if (typeof content === 'string') n.innerHTML = content; else n.replaceChildren(content); }
+  tell(name, content) {
+    const n = this.slot(name);
+    if (typeof content !== 'string') return n.replaceChildren(content);
+    content = say(content);
+    if (n.dataset.said !== content) { n.innerHTML = content; n.dataset.said = content; }
+  }
+
+  // A gold point the reader can drag. `move(x, y)` receives the place it was dragged to; every handle has a slider or
+  // a switch that does the same from the keyboard.
+  handle(parent, { axis = 'x', move, start, end } = {}) {
+    const h = new THREE.Group(), flat = (geometry, opacity) => { const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: C.ask, transparent: true, opacity, depthTest: false, side: THREE.DoubleSide })); m.renderOrder = 20; return m; };
+    const face = new THREE.Group(), wing = (a) => { const s = new THREE.Shape([[0.31, -0.1], [0.44, 0], [0.31, 0.1]].map((p) => new THREE.Vector2(...p))), m = flat(new THREE.ShapeGeometry(s), 1); m.rotation.z = a; return m; };
+    const halo = flat(new THREE.RingGeometry(0.2, 0.25, 40), 0.9);
+    face.add(flat(new THREE.CircleGeometry(0.13, 28), 1), halo);
+    if (axis !== 'y') face.add(wing(0), wing(Math.PI));
+    if (axis !== 'x') face.add(wing(Math.PI / 2), wing(-Math.PI / 2));
+    face.billboard = true; this.stage.billboards.add(face);
+    h.add(face); parent.add(h);
+    Object.assign(h, { axis, face, move, start, end, halo, on: true, put: (x, y, z = 0.2) => { h.position.set(x, y, z); this.stage.dirty = true; } });
+    this.handles.push(h);
+    return h;
+  }
+  // The handles that can be taken right now.
+  get grips() { return this.handles.filter((h) => { if (!h.on || !h.visible) return false; for (let p = h.parent; p; p = p.parent) if (!p.visible || (p.userData.o ?? 1) < 0.5) return false; return true; }); }
+  // Three soft pulses say "this moves".
+  beckon() { this.after(1, () => { const list = this.grips; if (list.length) this.play({ dur: 3.6, ease: ease.linear, run: (k) => { const s = 1 + 0.55 * Math.abs(Math.sin(k * Math.PI * 3)); for (const h of list) h.halo.scale.setScalar(s); this.stage.dirty = true; } }); }); }
+
+  // ---- predict, try, discover
+  // The question comes first; the figure answers it, then one sentence says why.
+  askBox(g) {
+    const list = g.options.map((text, i) => el('button', { type: 'button', class: 'choice', onclick: () => this.app.answer(i) }, el('span', {}, text)));
+    return el('section', { class: 'guess', 'aria-label': 'Your guess' }, el('h2', {}, 'Your guess'), el('p', { html: say(g.ask) }), ...list, el('button', { type: 'button', class: 'link', onclick: () => this.app.answer(-1) }, 'I don’t know, show me'));
+  }
+  toldBox(g, i) {
+    const ok = i === g.right, why = typeof g.why === 'function' ? g.why(i) : g.why;
+    const head = i < 0 ? '' : ok ? '<span class="ok">Good guess.</span> ' : `<span class="ask">You said “${g.options[i]}”.</span> `;
+    return el('section', { class: 'told', tabIndex: -1 }, el('p', { html: say(head + why) }), el('button', { type: 'button', class: 'link', onclick: () => this.app.answer(null) }, 'Ask me again'));
+  }
 
   finish(quizScene) {
     this.steps[0].title ??= this.lesson.title;
@@ -76,12 +115,12 @@ export class Chapter {
     const { lesson } = this;
     return {
       title: 'In the code',
-      body: `<p>This is how the bot writes the idea of this chapter. The numbers <span class="ask">in gold</span> are the thresholds of the strategy.</p><p class="lead">${esc(lesson.source)}</p>`,
+      body: '<p>The same idea, as the bot writes it. Click a line, or move the pointer over it, to read it in plain English.</p>',
       controls: () => [
-        note('Shortened teaching excerpt: it is not code that runs in the app. Formulas and limits describe version v6.2; future changes to the bot will require these lessons to be updated.'),
-        button('Open the system’s repository ↗', () => this.app.shell('open')),
+        this.slot('line'),
+        el('details', { class: 'fold' }, el('summary', {}, 'About this excerpt'), note(`From <code>${esc(lesson.source)}</code>. Shortened for teaching: it is not code that runs in the app. The numbers <span class="ask">in gold</span> are the thresholds of the strategy. Formulas and limits describe version v6.2; future changes to the bot will require these lessons to be updated.`), button('Open the system’s repository ↗', () => this.app.shell('open'))),
       ],
-      enter: () => { this.show([]); this.app.showCode(lesson.code); this.math(lesson.tex); },
+      enter: () => { this.show([]); this.app.showCode(lesson.code, (i) => { this.tell('line', `<span class="plain">${lesson.plain[i]}</span>`); this.app.hint(); }); this.math(lesson.tex); },
     };
   }
 
@@ -93,15 +132,18 @@ export class Chapter {
       controls: () => {
         const reply = el('p', { class: 'answer' }), done = button('', () => { app.toggleDone(); label(); }, true);
         const label = () => { done.textContent = app.studied.has(app.c) ? 'Chapter studied ✓' : 'Mark as studied'; };
+        const thread = lesson.stage === undefined ? el('span') : button('See it in the whole case →', () => app.go(11, lesson.stage));
+        thread.hidden = true;
         const list = lesson.choices.map((text, i) => el('button', { type: 'button', class: 'choice', onclick: () => {
           const right = i === lesson.correct;
           list.forEach((b, j) => { b.className = 'choice' + (j === i ? (right ? ' right' : ' wrong') : ''); b.firstChild.textContent = j === i ? (right ? '✓' : '✗') : '○'; b.setAttribute('aria-pressed', j === i); });
-          reply.innerHTML = `<span class="${right ? 'ok' : 'ask'}">${right ? 'Correct.' : 'Try again.'}</span> ${esc(lesson.answer)}`;
-          app.reveal(); app.hint();
+          reply.innerHTML = right ? `<span class="ok">Correct.</span> ${esc(lesson.answer)}` : `<span class="ask">Not quite.</span> ${esc(lesson.why[i])}`;
+          if (right) { app.reveal(); thread.hidden = false; }
+          app.hint();
         } }, el('i', {}, '○'), el('span', {}, text)));
         label();
         this.doneLabel = label;
-        return [...list, reply, done];
+        return [...list, reply, el('div', { class: 'row' }, done, thread)];
       },
       enter: (fresh) => { this.steps[scene].enter(fresh); app.reveal(false); }, // the formula would give the answer away
     };
@@ -109,7 +151,8 @@ export class Chapter {
 
   build() {}
   hover() { return null; }
-  click() {}
+  click() {} // a click on something returned by targets()
+  canClick() { return false; }
   targets() { return []; }
   dispose() {
     this.alive = false;

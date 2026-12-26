@@ -110,6 +110,30 @@ def test_bm25_matches_sqlite(academy):
     assert theirs == pytest.approx({i: s for i, s in scores.items() if s > 0}, rel=1e-6)
 
 
+def test_the_case_to_follow_ends_like_the_bot(academy, original):
+    """The chapter that follows one stock must reach the same scores and weights as the whole plan."""
+    _, candidates, _, targets = original
+    for symbol, mine in academy["journeys"].items():
+        assert mine["weight"] == pytest.approx(targets.get(symbol, 0), rel=1e-7), symbol
+        assert (mine["stop"] == 8) == (symbol in targets), symbol
+        if candidates[symbol].eligible:
+            assert mine["score"] == pytest.approx(candidates[symbol].score, rel=1e-7), symbol
+        else:
+            assert mine["score"] is None and mine["stop"] == 1
+
+
+def test_reviewer_rules_match(academy):
+    """The lessons apply the same checks to an LLM answer as research_rag.ResearchGate."""
+    from research_rag import ResearchGate
+    docs = academy["news"]["documents"]
+    for decision, citations, accepted in academy["reviews"]:
+        try:
+            ok = ResearchGate.validate({"decision": decision, "reason": "x", "citations": citations}, docs)["decision"] == decision
+        except ValueError:
+            ok = False
+        assert ok == accepted, (decision, citations)
+
+
 def test_sha256_matches(academy):
     import hashlib
     assert academy["sha"] == hashlib.sha256(b"Stock Bot").hexdigest()

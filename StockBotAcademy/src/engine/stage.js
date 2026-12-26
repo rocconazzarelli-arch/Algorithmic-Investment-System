@@ -104,7 +104,15 @@ export class Stage {
   pick(x, y, objects) {
     const p = new THREE.Vector2((x / this.w) * 2 - 1, -(y / this.h) * 2 + 1);
     this.ray.setFromCamera(p, this.camera);
-    return this.ray.intersectObjects(objects.filter((o) => o.visible), false)[0] || null;
+    const hits = this.ray.intersectObjects(objects.filter((o) => o.visible), false);
+    return hits.find((h) => !h.object.userData.back) || hits[0] || null; // large surfaces give way to what is on them
+  }
+
+  // Where the pointer meets the upright plane at depth z.
+  toPlane(x, y, z) {
+    this.ray.setFromCamera(new THREE.Vector2((x / this.w) * 2 - 1, -(y / this.h) * 2 + 1), this.camera);
+    const { origin: o, direction: d } = this.ray.ray, k = Math.abs(d.z) < 1e-4 ? 0 : (z - o.z) / d.z;
+    return [o.x + d.x * k, o.y + d.y * k];
   }
 
   toScreen(v) {

@@ -187,41 +187,42 @@ export function scoreCandidates(list) { // _score_candidates
   return usable;
 }
 
-export function select(byName, universe, count) { // _select
+// `perGroup` and `rules` exist for the lessons, which let the reader change a rule. Left out, they are the bot's own.
+export function select(byName, universe, count, perGroup = P.perGroup) { // _select
   const ranked = universe.map((s) => byName.get(s)).filter((c) => c?.eligible).map((c, i) => [c, i]).sort((a, b) => b[0].score - a[0].score || a[1] - b[1]).map(([c]) => c), out = [], groups = {};
   for (const c of ranked) {
-    if ((groups[c.group] || 0) >= P.perGroup) continue;
+    if ((groups[c.group] || 0) >= perGroup) continue;
     out.push(c); groups[c.group] = (groups[c.group] || 0) + 1;
     if (out.length >= count) break;
   }
   return out;
 }
 
-export function choose(byName, universe, regime) { // first half of build_targets
-  if (regime !== 'RISK_ON') return select(byName, universe.defensive, Math.min(3, P.positions));
-  const out = select(byName, universe.core, 1), groups = {};
+export function choose(byName, universe, regime, perGroup = P.perGroup) { // first half of build_targets
+  if (regime !== 'RISK_ON') return select(byName, universe.defensive, Math.min(3, P.positions), perGroup);
+  const out = select(byName, universe.core, 1, perGroup), groups = {};
   for (const c of out) groups[c.group] = (groups[c.group] || 0) + 1;
-  for (const c of select(byName, universe.satellites, universe.satellites.length)) {
-    if (out.includes(c) || (groups[c.group] || 0) >= P.perGroup) continue;
+  for (const c of select(byName, universe.satellites, universe.satellites.length, perGroup)) {
+    if (out.includes(c) || (groups[c.group] || 0) >= perGroup) continue;
     out.push(c); groups[c.group] = (groups[c.group] || 0) + 1;
     if (out.length >= P.positions) break;
   }
   return out;
 }
 
-export function inverseVolWeights(vols, invested) { // _capped_inverse_vol_weights, before and after the caps
+export function inverseVolWeights(vols, invested, { cap: limit = P.cap, minWeight = P.minWeight } = {}) { // _capped_inverse_vol_weights, before and after the caps
   const inv = vols.map((v) => 1 / Math.max(v, 0.05)), sum = inv.reduce((a, b) => a + b, 0), raw = inv.map((v) => (v / sum) * invested), w = raw.slice();
   for (let it = 0; it < 10; it++) {
-    const over = w.map((v) => v > P.cap + 1e-10);
+    const over = w.map((v) => v > limit + 1e-10);
     if (!over.some(Boolean)) break;
     let excess = 0, room = 0;
-    w.forEach((v, i) => { if (over[i]) { excess += v - P.cap; w[i] = P.cap; } });
-    const cap = w.map((v, i) => (over[i] ? 0 : Math.max(P.cap - v, 0)));
+    w.forEach((v, i) => { if (over[i]) { excess += v - limit; w[i] = limit; } });
+    const cap = w.map((v, i) => (over[i] ? 0 : Math.max(limit - v, 0)));
     room = cap.reduce((a, b) => a + b, 0);
     if (over.every(Boolean) || excess <= 1e-12 || room <= 1e-12) break;
     cap.forEach((c, i) => { w[i] += (excess * c) / room; });
   }
-  return { raw, capped: w, kept: w.map((v) => (v >= P.minWeight ? v : 0)) };
+  return { raw, capped: w, kept: w.map((v) => (v >= minWeight ? v : 0)) };
 }
 
 export function covariance(series) { // yearly, sample covariance as pandas does
@@ -231,10 +232,10 @@ export function covariance(series) { // yearly, sample covariance as pandas does
 export const portfolioVol = (w, cov) => Math.sqrt(Math.max(0, w.reduce((s, a, i) => s + a * w.reduce((q, b, j) => q + b * cov[i][j], 0), 0)));
 
 // Second half of build_targets. Returns every intermediate stage.
-export function sizeTargets(vols, cov, regime) {
+export function sizeTargets(vols, cov, regime, rules = {}) {
   const base = regime === 'RISK_ON' ? P.investedOn : P.investedOff, avg = mean(vols), scale = Math.min(1, P.targetVol / Math.max(avg, 0.01));
-  const invested = Math.min(base * scale, 1 - P.cash), { raw, capped, kept } = inverseVolWeights(vols, invested), vol = portfolioVol(kept, cov);
-  const reduction = Math.min(1, P.targetVol / Math.max(vol, 1e-9)), weights = kept.map((w) => w * reduction);
+  const invested = Math.min(base * scale, 1 - P.cash), { raw, capped, kept } = inverseVolWeights(vols, invested, rules), vol = portfolioVol(kept, cov);
+  const reduction = rules.check === false ? 1 : Math.min(1, P.targetVol / Math.max(vol, 1e-9)), weights = kept.map((w) => w * reduction);
   return { base, avg, scale, invested, raw, capped, kept, vol, reduction, weights, cash: 1 - weights.reduce((a, b) => a + b, 0), finalVol: vol * reduction };
 }
 

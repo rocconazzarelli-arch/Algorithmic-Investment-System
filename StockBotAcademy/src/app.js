@@ -1,7 +1,8 @@
 import { Stage } from './engine/stage.js';
-import { fade } from './engine/actors.js';
+import { fade, THREE } from './engine/actors.js';
 import { el, tex, esc } from './ui.js';
 import { LESSONS, EDITION, DISCLAIMER } from './content.js';
+import { WORDS, say } from './words.js';
 import { makeMarket, analyse, portfolio } from './model/market.js';
 import { predict } from './model/bot.js';
 import predictions from './model/predictions.json';
@@ -16,8 +17,9 @@ import { Weights } from './chapters/weights.js';
 import { Research } from './chapters/research.js';
 import { Orders } from './chapters/orders.js';
 import { Time } from './chapters/time.js';
+import { Story } from './chapters/story.js';
 
-const CHAPTERS = [Decisions, Watchlist, Trend, Regime, Ranking, Prediction, Validation, Weights, Research, Orders, Time];
+const CHAPTERS = [Decisions, Watchlist, Trend, Regime, Ranking, Prediction, Validation, Weights, Research, Orders, Time, Story];
 const $ = (id) => document.getElementById(id);
 
 // Notes and progress live in the preferences of the Mac app. In a plain browser they go to localStorage.
@@ -29,6 +31,7 @@ class App {
     this.stage = new Stage($('stage'));
     this.c = 0; this.s = 0;
     this.notes = LESSONS.map((_, i) => store.notes[i] || '');
+    this.guesses = {}; // what the reader answered, kept until the app closes
     this.studied = new Set(String(store.completed).split(',').filter((x) => /^\d+$/.test(x)).map(Number));
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.stage.clock.speed = 12;
     if (native) document.body.classList.add('mac');
@@ -64,6 +67,9 @@ class App {
     $('again').onclick = () => this.replay();
     $('done').onclick = () => { this.toggleDone(); this.chapter?.doneLabel?.(); };
     $('open-book').onclick = () => this.book();
+    for (const [id, words] of [['tab-notes', false], ['tab-words', true]]) $(id).onclick = () => this.shelf(words);
+    this.wireWords();
+    this.wireDrag();
     $('close-book').onclick = () => this.book(false);
     $('edition').textContent = EDITION + '. Invented examples, offline study.';
     $('disclaimer').textContent = DISCLAIMER;
@@ -75,29 +81,33 @@ class App {
     }
     addEventListener('resize', () => this.layout());
     addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') return this.book(false);
+      if (e.key === 'Escape') { if (!$('tip').hidden) return this.untip(); return this.book(false); }
       if (e.target.closest?.('input[type=text], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
-      const slider = e.target.type === 'range';
-      if ((e.key === 'ArrowRight' && !slider) || (e.key === ' ' && e.target.tagName !== 'BUTTON')) { e.preventDefault(); this.move(1); }
+      const slider = e.target.type === 'range' || e.target.getAttribute?.('role') === 'slider';
+      if ((e.key === 'ArrowRight' && !slider) || (e.key === ' ' && !/^(BUTTON|SUMMARY|SELECT)$/.test(e.target.tagName) && e.target.getAttribute?.('role') !== 'button')) { e.preventDefault(); this.move(1); }
       else if (e.key === 'ArrowLeft' && !slider) this.move(-1);
       else if (e.key >= '1' && e.key <= '9') this.go(+e.key - 1, 0);
       else if (e.key === '0') this.go(9, 0);
+      else if (e.key === 'c') this.go(11, 0);
       else if (e.key === 'r') this.stage.frame({ ...this.stage.lastFrame, dur: 0.9 });
       else if (e.key === 'a') this.replay();
       else if (e.key === 'q') { e.preventDefault(); this.book(); }
+      else if (e.key === 'w') { e.preventDefault(); this.shelf(true); this.book(true); }
     });
-    $('body').addEventListener('scroll', () => this.hint());
+    for (const id of ['body', 'controls']) { $(id).addEventListener('scroll', () => this.hint()); $(id).addEventListener('toggle', () => this.hint(), true); }
     const cv = $('stage'), tip = $('tip');
     let down = null;
-    cv.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+    cv.addEventListener('pointerdown', (e) => { down = this.held ? null : [e.clientX, e.clientY]; });
     cv.addEventListener('pointerup', (e) => {
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const hit = this.hit(e);
-      if (hit) this.chapter.click(hit);
+      if (hit && this.chapter.canClick(hit)) this.chapter.click(hit);
     });
     cv.addEventListener('pointermove', (e) => {
-      if (e.buttons) { tip.hidden = true; return; }
-      const hit = this.hit(e), html = hit ? this.chapter.hover(hit) : null;
+      if (this.held || e.buttons) { tip.hidden = true; return; }
+      const grip = this.grip(e), hit = grip ? null : this.hit(e), html = hit ? this.chapter.hover(hit) : null;
+      cv.dataset.grip = grip ? grip.axis : '';
+      cv.classList.toggle('hot', !!hit && !!this.chapter.canClick(hit));
       tip.hidden = !html;
       if (html) {
         tip.innerHTML = html;
@@ -111,6 +121,89 @@ class App {
 
   hit(e) { return this.chapter?.steps ? this.stage.pick(e.clientX, e.clientY, this.chapter.targets()) : null; }
 
+  // The gold point under the pointer, if there is one.
+  grip(e) {
+    let best = null, near = 26;
+    for (const h of this.chapter?.steps && !this.asking ? this.chapter.grips : []) { const [x, y] = this.stage.toScreen(h.getWorldPosition(new THREE.Vector3())), d = Math.hypot(x - e.clientX, y - e.clientY); if (d < near) { near = d; best = h; } }
+    return best;
+  }
+
+  wireDrag() {
+    const cv = $('stage');
+    let last = null, waiting = false, off = [0, 0];
+    const place = (e, h) => this.stage.toPlane(e.clientX, e.clientY, h.getWorldPosition(new THREE.Vector3()).z);
+    // On the document and before everything else, so that the camera does not turn with the point.
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target !== cv || e.button) return;
+      const h = this.grip(e);
+      if (!h) return;
+      this.held = h; this.stage.controls.enabled = false; document.body.classList.add('dragging');
+      const [x, y] = place(e, h); off = [h.position.x - x, h.position.y - y];
+      h.start?.();
+    }, true);
+    addEventListener('pointermove', (e) => {
+      if (!this.held) return;
+      last = e;
+      if (waiting) return;
+      waiting = true; // at most one update for each frame
+      requestAnimationFrame(() => { waiting = false; const h = this.held; if (!h || !last) return; const [x, y] = place(last, h); h.move(x + off[0], y + off[1]); });
+    });
+    const drop = () => { if (!this.held) return; const h = this.held; this.held = last = null; this.stage.controls.enabled = true; document.body.classList.remove('dragging'); h.end?.(); };
+    addEventListener('pointerup', drop); addEventListener('pointercancel', drop); addEventListener('blur', drop);
+  }
+
+  // ---- words that explain themselves: on hover, on focus and on click
+  wireWords() {
+    const show = (b, pin) => {
+      const tip = $('tip'), r = b.getBoundingClientRect();
+      tip.innerHTML = `<div class="w">${b.dataset.word}</div>${WORDS[b.dataset.word]}`;
+      tip.hidden = false; this.pinned = pin ? b : null;
+      const up = r.top - tip.offsetHeight - 8;
+      tip.style.left = Math.max(12, Math.min(innerWidth - tip.offsetWidth - 12, r.left)) + 'px';
+      tip.style.top = (up > 8 ? up : r.bottom + 8) + 'px';
+    };
+    const term = (e) => e.target.closest?.('.term');
+    document.addEventListener('pointerover', (e) => { const b = term(e); if (b && !this.held) show(b, this.pinned === b); });
+    document.addEventListener('pointerout', (e) => { if (term(e) && this.pinned !== term(e) && document.activeElement !== term(e)) this.untip(); });
+    document.addEventListener('focusin', (e) => { const b = term(e); if (b) show(b); });
+    document.addEventListener('focusout', (e) => { if (term(e)) this.untip(); });
+    document.addEventListener('click', (e) => { const b = term(e); if (b) show(b, true); else if (this.pinned) this.untip(); });
+    $('find-word').addEventListener('input', () => this.words());
+    this.words();
+  }
+  untip() { $('tip').hidden = true; this.pinned = null; }
+  words() {
+    const q = $('find-word').value.trim().toLowerCase(), list = Object.entries(WORDS).filter(([k, v]) => !q || k.toLowerCase().includes(q) || v.toLowerCase().includes(q)).sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    $('word-list').replaceChildren(...(list.length ? list.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]) : [el('dd', {}, 'No word found. Try a shorter one.')]));
+  }
+  shelf(words) { $('notes').hidden = words; $('words').hidden = !words; $('tab-notes').setAttribute('aria-selected', !words); $('tab-words').setAttribute('aria-selected', words); if (document.body.classList.contains('booked')) $(words ? 'find-word' : 'note').focus(); }
+
+  // ---- the guess of a step. null asks again, -1 skips the question.
+  get key() { return `${this.c}.${this.s}`; }
+  get asking() { const g = this.chapter?.steps?.[this.s]?.guess; return g && this.guesses[this.key] === undefined ? g : null; }
+  answer(i) {
+    const st = this.chapter.steps[this.s];
+    if (!st.guess) return;
+    if (i === null) delete this.guesses[this.key]; else this.guesses[this.key] = i;
+    this.renderControls();
+    this.enter(st, false, i !== null);
+    (document.querySelector('.told') || document.querySelector('.guess .choice'))?.focus({ preventScroll: true });
+  }
+  enter(st, fresh, told = false) {
+    const g = this.asking;
+    this.stage.clock.cancelOwner(this.chapter);
+    if (g) (g.before || st.enter)(fresh); else if (told && st.guess?.after) st.guess.after(); else st.enter(fresh);
+    if (g || st.guess) this.reveal(!g);
+    for (const h of this.chapter.handles) { h.face.visible = !g; h.halo.scale.setScalar(1); } // nothing to drag until the reader has answered
+    if (!g) this.chapter.beckon();
+  }
+  renderControls() {
+    const ch = this.chapter, st = ch.steps[this.s], g = st.guess;
+    $('controls').replaceChildren(...(this.asking ? [ch.askBox(g)] : [g && ch.toldBox(g, this.guesses[this.key]), ...(st.controls?.() || [])]).filter(Boolean));
+    $('controls').scrollTop = 0;
+    this.hint();
+  }
+
   layout() {
     const w = innerWidth, h = innerHeight, t = $('text').getBoundingClientRect(), booked = document.body.classList.contains('booked');
     const left = t.right + 36, right = 28 + (booked ? $('book').offsetWidth : 0), top = 64, mathH = h < 780 ? 92 : 116;
@@ -123,7 +216,7 @@ class App {
   }
 
   // Fade the last line of the text when there is more to scroll to.
-  hint() { const b = $('body'); b.classList.toggle('more', b.scrollHeight - b.clientHeight - b.scrollTop > 6); }
+  hint() { for (const b of [$('body'), $('controls')]) b.classList.toggle('more', b.scrollHeight - b.clientHeight - b.scrollTop > 6); }
 
   // Shrink formulas and code that are wider than the free area.
   fit() {
@@ -172,9 +265,12 @@ class App {
     box.animate([{ opacity: 0 }, { opacity: 0, offset: 0.999 }, { opacity: 1 }], { duration: dur });
   }
 
-  showCode(code) {
+  showCode(code, onLine) {
     const mark = (line) => { const [, a, b] = line.match(/^(.*?)(#.*)?$/); return esc(a).replace(/(&#?\w+;)|([A-Za-z_]\w*(?=\())|(?<![\w.])(\d*\.?\d+(?:e-?\d+)?)(?!\w)/g, (m, e, f, n) => (e ? e : f ? `<span class="f">${f}</span>` : `<span class="n">${n}</span>`)) + (b ? `<span class="c">${esc(b)}</span>` : ''); };
-    $('board').innerHTML = `<pre>${code.split('\n').map((l, i) => `<div style="animation-delay:${0.15 + i * 0.28}s">${mark(l) || ' '}</div>`).join('')}</pre>`;
+    $('board').innerHTML = `<pre>${code.split('\n').map((l, i) => `<div role="button" tabindex="0" style="animation-delay:${0.15 + i * 0.28}s">${mark(l) || ' '}</div>`).join('')}</pre>`;
+    const lines = [...document.querySelectorAll('#board pre div')], pick = (i) => { lines.forEach((n, j) => n.setAttribute('aria-pressed', i === j)); onLine(i); };
+    lines.forEach((n, i) => { for (const type of ['click', 'focus', 'pointerenter']) n.addEventListener(type, () => pick(i)); });
+    pick(0);
     $('board').hidden = false;
     this.fit();
   }
@@ -204,7 +300,7 @@ class App {
     $('book').inert = !open;
     $('open-book').setAttribute('aria-expanded', open);
     this.layout();
-    if (open) $('note').focus(); else $('open-book').focus();
+    if (open) $($('words').hidden ? 'note' : 'find-word').focus(); else $('open-book').focus();
   }
 
   exportText() { return LESSONS.map((l, i) => `${i + 1}. ${l.title}\n${this.notes[i]}`).join('\n\n'); }
@@ -213,8 +309,7 @@ class App {
   replay() {
     const { chapter } = this;
     if (!chapter?.steps) return;
-    this.stage.clock.cancelOwner(chapter);
-    chapter.steps[this.s].enter(true);
+    this.enter(chapter.steps[this.s], true, true);
   }
 
   move(d) {
@@ -256,19 +351,17 @@ class App {
     this.want = [c, this.s];
     history.replaceState(null, '', `#${c}.${this.s}`);
     this.renderText();
-    this.stage.clock.cancelOwner(this.chapter);
-    steps[this.s].enter(fresh);
+    this.enter(steps[this.s], fresh);
     document.body.classList.remove('swap');
   }
 
   renderText() {
     const ch = this.chapter, st = ch.steps[this.s], n = ch.steps.length, mode = Math.max(0, this.s - ch.concepts + 1);
     $('title').textContent = st.title;
-    $('body').innerHTML = (this.s === 0 ? `<p class="lead">${ch.lesson.subtitle}</p>` : '') + st.body;
+    $('body').innerHTML = say((this.s === 0 ? `<p class="lead">${ch.lesson.subtitle}</p>` : '') + st.body + (st.more ? `<details><summary>More detail</summary>${st.more}</details>` : ''));
     $('body').hidden = !$('body').innerHTML;
     $('body').scrollTop = 0;
-    $('controls').replaceChildren(...(st.controls?.() || []).filter(Boolean));
-    this.hint();
+    this.renderControls();
     [...$('modes').children].forEach((b, i) => (i === mode ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
     $('count').textContent = `${this.s + 1} of ${n}`;
     $('back').disabled = this.c === 0 && this.s === 0;

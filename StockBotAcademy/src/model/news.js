@@ -15,22 +15,38 @@ const NEWS = [
   [22, 'b2', 'Archive: revenue in the previous quarter', 'Archive piece on revenue and earnings in the previous quarter, published before the most recent results were available to the public.'],
   [5, 'c1', 'Another company warns on liquidity', 'A different company in the same sector warned about liquidity and debt. The note does not mention the company we are looking for.', true],
 ];
-export const documents = NEWS.map(([age, id, title, body, other]) => ({ id, age, title, text: title + '\n' + body, url: 'https://news.invalid/' + id, other: !!other }));
+// The article that turns a calm week into a dangerous one, for the lessons on the reviewer.
+export const RISKY = [1, 'r1', 'Auditor doubts the company can repay its debt', 'The auditor wrote that the company may not be able to repay the debt due in March. Liquidity is low, and two suppliers have already stopped their deliveries.'];
+const doc = ([age, id, title, body, other]) => ({ id, age, title, text: title + '\n' + body, url: 'https://news.invalid/' + id, other: !!other });
+export const risky = doc(RISKY);
+export const documents = NEWS.map(doc);
 
 export const words = (t) => t.toLowerCase().match(/[a-z0-9]+/g) || [];
 
 // BM25 as SQLite FTS5 computes it: k1 = 1.2, b = 0.75, sign flipped so that more is better.
-export function bm25(docs, k1 = 1.2, b = 0.75) {
+export function bm25(docs, terms = TERMS, k1 = 1.2, b = 0.75) {
   const tok = docs.map((d) => words(d.text)), N = docs.length, avg = tok.reduce((s, t) => s + t.length, 0) / N;
-  const idf = TERMS.map((q) => { const n = tok.filter((t) => t.includes(q)).length, v = Math.log((N - n + 0.5) / (n + 0.5)); return { n, idf: v <= 0 ? 1e-6 : v }; });
+  const idf = terms.map((q) => { const n = tok.filter((t) => t.includes(q)).length, v = Math.log((N - n + 0.5) / (n + 0.5)); return { n, idf: v <= 0 ? 1e-6 : v }; });
   return docs.map((d, i) => {
-    const parts = TERMS.map((q, j) => { const f = tok[i].filter((w) => w === q).length; return (idf[j].idf * f * (k1 + 1)) / (f + k1 * (1 - b + (b * tok[i].length) / avg)); });
+    const parts = terms.map((q, j) => { const f = tok[i].filter((w) => w === q).length; return (idf[j].idf * f * (k1 + 1)) / (f + k1 * (1 - b + (b * tok[i].length) / avg)); });
     return { ...d, n: tok[i].length, avg, parts, idf, score: parts.reduce((s, v) => s + v, 0) };
   });
 }
 
 // What retrieve() keeps: right ticker, last 14 days, at least one of the terms, best six distinct links.
-export function retrieve(docs) {
-  const candidates = docs.filter((d) => !d.other && d.age <= 14), scored = bm25(candidates).filter((d) => d.score > 0).sort((a, b) => b.score - a.score || a.age - b.age);
-  return { candidates, scored, top: scored.slice(0, 6) };
+// With no match at all the bot falls back on the most recent articles.
+export function retrieve(docs, { days = 14, terms = TERMS } = {}) {
+  const candidates = docs.filter((d) => !d.other && d.age <= days), all = candidates.length ? bm25(candidates, terms) : [];
+  const scored = all.filter((d) => d.score > 0).sort((a, b) => b.score - a.score || a.age - b.age), fallback = !scored.length;
+  return { candidates, all, scored, fallback, top: (fallback ? all.slice().sort((a, b) => a.age - b.age) : scored).slice(0, 6) };
 }
+
+// ResearchGate: fewer than two articles, or an answer that fails validate(), counts as "abstain".
+export function review(docs, decision, citations) {
+  if (docs.length < 2) return { decision: 'abstain', problem: 'fewer than two recent articles' };
+  if (citations.some((c) => !docs.some((d) => d.id === c))) return { decision: 'abstain', problem: 'it cites a source that does not exist' };
+  if (decision !== 'abstain' && !citations.length) return { decision: 'abstain', problem: 'it cites no source' };
+  return { decision, problem: '' };
+}
+// run_once: anything but "allow" stops the weight from growing.
+export const afterReview = (now, target, decision) => (decision === 'allow' ? target : Math.min(now, target));

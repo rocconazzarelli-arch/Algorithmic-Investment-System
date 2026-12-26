@@ -103,14 +103,24 @@ export function* analyse(m, known = null) {
   m.plan = portfolio(m, m.regime);
 }
 
-export function portfolio(m, regime) {
-  const chosen = choose(m.byName, m.universe, regime);
+export const portfolio = (m, regime) => portfolioOf(m, choose(m.byName, m.universe, regime), regime);
+export function portfolioOf(m, chosen, regime, rules) {
   const series = chosen.map((c) => Array.from(returnsOf(m.frames.get(c.symbol).close).slice(-252))), cov = covariance(series);
-  return { regime, chosen, series, cov, ...sizeTargets(chosen.map((c) => c.vol), cov, regime) };
+  return { regime, chosen, series, cov, ...sizeTargets(chosen.map((c) => c.vol), cov, regime, rules) };
+}
+
+// The mood of the market when every price series gets more or less wind behind it. `wind(symbol)` is a yearly slope.
+export function mood(m, wind) {
+  const list = m.primary.map((s) => {
+    const base = m.frames.get(s).close, n = base.length, f = wind(s), p = Float64Array.from(base.slice(n - 460), (v, i) => v * Math.exp((f * (i - 260)) / 252)), slow = sma(p, 200);
+    return { s, ok: trendAt(p, sma(p, 50), slow).ok, p, slow };
+  });
+  const good = list.filter((o) => o.ok).length, breadth = good / list.length, bench = list.find((o) => o.s === BENCHMARK).ok;
+  return { list, good, breadth, bench, regime: bench && breadth >= P.breadth ? 'RISK_ON' : 'RISK_OFF' };
 }
 
 // The last year, one evaluation per session: regime, weakness, and when a rebalance is due.
-export function replay(m, sessions = 252) {
+export function replay(m, sessions = 252, weakDays = P.weakDays) {
   const pre = m.primary.map((s) => { const c = m.frames.get(s).close; return { s, c, a: sma(c, 50), b: sma(c, 200) }; }), bench = pre.find((p) => p.s === BENCHMARK);
   const held = m.plan.chosen.map((c) => { const c2 = m.frames.get(c.symbol).close; return { s: c.symbol, c: c2, a: sma(c2, 50), b: sma(c2, 200), weak: 0 }; });
   const out = [], date = new Date(Date.UTC(2026, 0, 2));
@@ -120,7 +130,7 @@ export function replay(m, sessions = 252) {
     const at = (p) => trendAt(p.c, p.a, p.b, p.c.length - sessions + k), breadth = pre.filter((p) => at(p).ok).length / pre.length;
     const regime = at(bench).ok && breadth >= P.breadth ? 'RISK_ON' : 'RISK_OFF';
     let weak = null;
-    for (const h of held) { h.weak = at(h).ok ? 0 : h.weak + 1; if (h.weak === P.weakDays) weak = h.s; }
+    for (const h of held) { h.weak = at(h).ok ? 0 : h.weak + 1; if (h.weak === weakDays) weak = h.s; }
     const e = { date: new Date(date), breadth, regime, month: date.getUTCMonth() !== month, off: last === 'RISK_ON' && regime === 'RISK_OFF', weak };
     e.due = e.month || e.off || !!weak;
     out.push(e);

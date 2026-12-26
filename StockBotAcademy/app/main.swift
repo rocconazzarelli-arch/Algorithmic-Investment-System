@@ -26,6 +26,8 @@ final class BundleServer: NSObject, WKURLSchemeHandler {
 
 // The page draws its own bar where the title bar would be, and asks to be dragged from it.
 final class Window: NSWindow {
+    var testing = false // a test window stays behind the others but must answer the keyboard as if it were in front
+    override var isKeyWindow: Bool { testing || super.isKeyWindow }
     override func layoutIfNeeded() { super.layoutIfNeeded(); centreButtons() }
     func centreButtons() {
         guard !styleMask.contains(.fullScreen) else { return }
@@ -40,7 +42,7 @@ final class Window: NSWindow {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     static let repository = URL(string: "https://github.com/rocconazzarelli-arch/Algorithmic-Investment-System")!
-    static let chapters = 11
+    static let chapters = 12
     var window: Window!
     var web: WKWebView!
     // Tests use their own set of preferences, so they never touch the reader's notes.
@@ -52,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         conf.setURLSchemeHandler(BundleServer(root: Bundle.main.resourceURL!.appendingPathComponent("web")), forURLScheme: "stockbot")
         conf.websiteDataStore = .nonPersistent()
         conf.userContentController.add(self, name: "academy")
+        conf.preferences.tabFocusesLinks = true // so that Tab reaches buttons and switches, not only sliders
         let saved: [String: Any] = [
             "completed": defaults.string(forKey: "academy.completed") ?? "",
             "notes": (0..<Self.chapters).map { defaults.string(forKey: "academy.note.\($0)") ?? "" },
@@ -70,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.contentMinSize = NSSize(width: 1120, height: 700)
         window.isReleasedWhenClosed = false
         window.isMovable = false
+        window.testing = testing
         window.delegate = self
         web = WKWebView(frame: window.contentView!.bounds, configuration: conf)
         web.autoresizingMask = [.width, .height]
@@ -95,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             defaults.set(value, forKey: key)
         case "export": export(body["text"] as? String ?? "")
         case "open": NSWorkspace.shared.open(Self.repository)
+        case "test" where testing: act(body)
         case "zoom": window.performZoom(nil)
         case "drag":
             if let e = NSApp.currentEvent, e.type == .leftMouseDown || e.type == .leftMouseDragged { window.performDrag(with: e) }
@@ -129,6 +134,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return a[i + 1]
     }
 
+    // Test only: real mouse and key events, sent to this window alone. Points are in the coordinates of the page.
+    private var acts = 0
+    private func act(_ o: [String: Any]) {
+        let n = { (k: String) in (o[k] as? NSNumber)?.doubleValue ?? 0 }, now = { ProcessInfo.processInfo.systemUptime }
+        func mouse(_ type: NSEvent.EventType, _ x: Double, _ y: Double) {
+            acts += 1
+            let at = NSPoint(x: x, y: web.bounds.height - y)
+            if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: now(), windowNumber: window.windowNumber, context: nil, eventNumber: acts, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
+                switch type { case .leftMouseDown: web.mouseDown(with: e); case .leftMouseUp: web.mouseUp(with: e); case .leftMouseDragged: web.mouseDragged(with: e); default: web.mouseMoved(with: e) }
+            }
+        }
+        switch o["do"] as? String {
+        case "move": mouse(.mouseMoved, n("x"), n("y"))
+        case "click": mouse(.leftMouseDown, n("x"), n("y")); mouse(.leftMouseUp, n("x"), n("y"))
+        case "drag":
+            let (x, y, X, Y) = (n("x"), n("y"), n("X"), n("Y"))
+            mouse(.leftMouseDown, x, y)
+            Task { @MainActor in
+                for k in 1...8 { try? await Task.sleep(nanoseconds: 25_000_000); let t = Double(k) / 8; mouse(.leftMouseDragged, x + (X - x) * t, y + (Y - y) * t) }
+                try? await Task.sleep(nanoseconds: 40_000_000); mouse(.leftMouseUp, X, Y)
+            }
+        case "key":
+            let c = o["c"] as? String ?? "", code = UInt16(n("code")), shift: NSEvent.ModifierFlags = n("shift") > 0 ? .shift : []
+            window.makeFirstResponder(web)
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: shift, timestamp: now(), windowNumber: window.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code) { type == .keyDown ? web.keyDown(with: e) : web.keyUp(with: e) }
+            }
+        default: break
+        }
+    }
+
     @MainActor private func tour(into folder: String) async {
         func js(_ s: String) async -> String {
             do { return try await web.callAsyncJavaScript(s, contentWorld: .page).map { "\($0)" } ?? "-" } catch { return "JS: \((error as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? error)" }
@@ -153,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     if s > 0 { _ = await js("await app.go(\(c), \(s))") }
                     await pause(0.3)
                     await shoot("\(c)-\(s)")
+                    if await js("if (!app.asking) return 'no'; app.answer(app.asking.right); return 'yes'") == "yes" { await pause(0.3); await shoot("\(c)-\(s)b") }
                     let clipped = await js("const b = document.getElementById('body'), t = document.getElementById('text').getBoundingClientRect(), f = document.querySelector('#text footer').getBoundingClientRect(); return (b.scrollHeight - b.clientHeight > 6 ? 'text to scroll ' + b.clientHeight + '/' + b.scrollHeight + ' ' : '') + (f.bottom > t.bottom + 1 ? 'controls past the edge ' + Math.round(f.bottom - t.bottom) : '')")
                     if !clipped.isEmpty { print("\(c)-\(s):", clipped) }
                 }
@@ -204,7 +241,7 @@ add("Edit", [
     NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
     NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
 ])
-let titles = ["A decision machine", "A watchlist that renews itself", "Reading the trend", "The market regime", "The ranking", "The logistic prediction", "Validating without peeking", "How much to invest", "LLM + RAG: the reviewer", "An order is not a fill", "Time, limits and maintenance"]
+let titles = ["A decision machine", "A watchlist that renews itself", "Reading the trend", "The market regime", "The ranking", "The logistic prediction", "Validating without peeking", "How much to invest", "LLM + RAG: the reviewer", "An order is not a fill", "Time, limits and maintenance", "Follow one stock"]
 add("Chapters", titles.enumerated().map { own("\($0 + 1). \($1)", #selector(AppDelegate.openChapter(_:)), $0 < 9 ? "\($0 + 1)" : "", tag: $0) } + [.separator(), own("Notebook", #selector(AppDelegate.openNotebook(_:)), "j")])
 let full = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
 full.keyEquivalentModifierMask = [.command, .control]

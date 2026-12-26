@@ -88,19 +88,20 @@ sends orders. Build and setup: [StockBotApp/README.md](StockBotApp/README.md).
 
 ### Stock Bot + RAG + LLM · Learn the system
 
-[Stock Bot + RAG + LLM](StockBotAcademy/README.md) is a separate offline macOS app with eleven lessons,
-animated mathematical illustrations, quizzes, saved progress and a personal notebook. It explains the actual
-v6.2 strategy and its limits using synthetic examples; it never accesses credentials or sends orders.
+[Stock Bot + RAG + LLM](StockBotAcademy/README.md) is a separate offline macOS app with twelve lessons to
+try by hand: guess first, drag the gold points, switch off a rule and see what breaks. The last lesson follows one stock
+from the first list to the order. It explains the actual v6.2 strategy and its limits using synthetic examples; it never
+accesses credentials or sends orders.
 Build with `zsh StockBotAcademy/build.sh` to install it on the Desktop.
 
-<a href="StockBotAcademy/README.md"><img src="StockBotAcademy/docs/app.webp" alt="The app moving through four lessons: the choice of the stocks, the training windows, the ranking of the news and the training of the model" width="100%"></a>
+<a href="StockBotAcademy/README.md"><img src="StockBotAcademy/docs/app.webp" alt="A pointer uses the app: it answers a question on the ranking, splits an invented portfolio, reviews the news in place of the LLM and pushes one stock out of the list" width="100%"></a>
 
-*Four of the eleven chapters, recorded from the app. Every price and company is invented.*
+*Four of the twelve chapters, recorded from the app with a pointer drawn on top. Every price and company is invented.*
 
 | Follow the portfolio | Learn the algorithm |
 | :--- | :--- |
 | SwiftUI + Swift Charts | AppKit + Three.js + KaTeX |
-| Live account value, allocation, positions and orders | 11 chapters, moving mathematics, quizzes and a notebook |
+| Live account value, allocation, positions and orders | 12 chapters to try by hand, quizzes, explained words and a notebook |
 | GET requests only; refreshes every 60 seconds | Offline; no credentials, broker or model calls |
 | [Dashboard setup](StockBotApp/README.md) | [Lessons, build and credits](StockBotAcademy/README.md) |
 
@@ -187,9 +188,10 @@ The answer can only hold back. `allow` removes the research veto while every qua
 <details>
 <summary><strong>See the research lesson inside the educational app</strong></summary>
 
-<img src="docs/screenshots/academy-research.jpg" alt="Actual offline app: evidence passes through an illustrative LLM to a structured decision and constrained portfolio weight" width="100%">
+<img src="docs/screenshots/academy-research.jpg" alt="Actual offline app: the LLM does not answer, the missing answer counts as abstain and no new money goes into the stock" width="100%">
 
-The LLM response shown here is a hand-written teaching example. The offline app makes no model calls.
+Choose what goes wrong and see what the bot does with the money. The LLM answers in the lesson are hand-written teaching
+examples: the offline app makes no model calls.
 
 </details>
 

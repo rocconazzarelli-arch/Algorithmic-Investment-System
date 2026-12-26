@@ -1,69 +1,79 @@
-import { Chapter, scale, range, mix, col, BLOCK, GREY, DATA, NO, ASK, OK, INK } from './base.js';
+import { Chapter, scale, range, mix, col, DARK, BLOCK, GREY, DATA, NO, ASK, OK, INK } from './base.js';
 import { THREE } from '../engine/actors.js';
 import { C } from '../engine/colors.js';
-import { BENCHMARK } from '../model/market.js';
-import { P, sma, trendAt } from '../model/bot.js';
-import { slider, segment, pct, tpct, tnum, sign, num } from '../ui.js';
+import { BENCHMARK, mood } from '../model/market.js';
+import { P, choose } from '../model/bot.js';
+import { slider, segment, button, row, fold, pct, tpct, tnum, sign, num, int } from '../ui.js';
 
 const VIS = 200, STEP = 4, W = 2.35, H = 1.5, GX = 2.75, GY = 2.55;
 
 export class Regime extends Chapter {
   build() {
-    this.names = this.market.primary; this.force = 0; this.weak = false;
+    this.names = this.market.primary; this.force = 0; this.weak = false; this.down = new Set(); this.up = new Set(); this.most = P.perGroup; // `down` and `up`: stocks the reader pushed
     this.makeTiles(); this.makeSwitch(); this.makeShelves();
-    const controls = () => [
-      segment('Benchmark', [['0', 'Favourable benchmark'], ['1', 'Weak benchmark']], this.weak ? '1' : '0', (v) => { this.weak = v === '1'; this.update(0.4); }),
-      slider('Strength of the simulated market', { min: -0.8, max: 0.6, step: 0.02, value: this.force, format: (v) => `${sign(v)} a year` }, (v) => { this.force = v; this.update(); }), this.slot('regime'),
-    ];
+    const wind = () => slider('Wind behind the whole market', { min: -0.8, max: 0.6, step: 0.02, value: this.force, mark: 0, home: 'start', format: (v) => sign(v) }, (v) => { this.force = v; this.update(); });
+    const m = this.market, start = mood(m, (s) => this.windOf(s)), total = start.list.length, floor = Math.ceil(P.breadth * total), need = start.good - floor + 1;
+    const plan = this.app.planFor('RISK_ON'), last = plan.chosen.at(-1), beaten = m.universe.satellites.map((s) => m.byName.get(s)).filter((c) => c?.eligible && !plan.chosen.includes(c)).sort((x, y) => y.score - x.score)[0];
+    const pair = [beaten, last];
     this.steps = [
       {
-        body: '<p>The bot does not look at one stock alone. First it counts how many members of the <b>primary universe</b> have a favourable trend: that share is the <b>breadth</b>.</p><p>They are 17 stable instruments, not the most active of the day. The <span class="ok">green</span> ones pass all four conditions.</p>',
-        controls: () => [slider('Strength of the simulated market', { min: -0.8, max: 0.6, step: 0.02, value: this.force, format: (v) => `${sign(v)} a year` }, (v) => { this.force = v; this.update(); })],
-        enter: () => {
-          this.show(['tiles']); this.update();
-          this.curves.forEach((c, i) => c.draw({ dur: 0.9, delay: 0.3 + i * 0.07, owner: this }));
-          this.frame({ box: [[-8.2, -4.1, 0], [8.2, 4.2, 0]], az: -15, el: 8, dur: 1.5 });
+        body: `<p>Is it a good day for the whole market, or for a few lucky stocks? The bot takes ${total} stable names and counts how many are rising. That share is the [[breadth]].</p>`,
+        more: '<p>They are the <b>primary universe</b>: stable instruments, not the most active of the day. The <span class="ok">green</span> ones pass all four trend checks of the previous chapter.</p>',
+        guess: {
+          ask: `${start.good} of ${total} are rising, and the bot wants at least ${pct(P.breadth)}. How many must fall before it gets worried?`, options: ['1', '3', String(need)], right: 2,
+          why: `${pct(P.breadth)} of ${total} is ${num(P.breadth * total, 1)}, so at least ${floor} must rise. One bad stock does not scare the bot.`,
+          before: () => { this.down.clear(); this.up.clear(); this.view1(); this.update(); this.math(''); },
         },
+        controls: () => [
+          row(button('Make one fall', () => this.push(1), true), button('As they were', () => { this.down.clear(); this.up.clear(); this.force = 0; this.windCtl?.set(0); this.update(); })), this.slot('tiles'),
+          fold('Change them all together', this.windCtl = wind())],
+        enter: (fresh) => { this.view1(); this.update(); if (fresh) this.curves.forEach((c, i) => c.draw({ dur: 0.9, delay: 0.3 + i * 0.07, owner: this })); },
       },
       {
         title: 'Two conditions, one switch',
-        body: '<p>The regime is RISK_ON when the benchmark passes its own trend checks <b>and</b> at least <span class="ask">40%</span> of the primary universe has a favourable trend. Otherwise it is RISK_OFF.</p>',
-        controls,
+        body: '<p>The market is healthy only if two things are true together: the [[benchmark]] is rising, <b>and</b> at least <span class="ask">40%</span> of the group rises with it.</p><p>Break one at a time.</p>',
+        more: '<p>The [[regime]] is [[RISK_ON]] when the benchmark passes its own trend checks and breadth is at least 40%. Otherwise it is [[RISK_OFF]].</p>',
+        controls: () => [segment('Benchmark', [['0', 'Rising'], ['1', 'Falling']], this.weak ? '1' : '0', (v) => { this.weak = v === '1'; this.update(0.4); }), wind(), this.slot('regime')],
         enter: () => { this.show(['switch']); this.update(0.9); this.frame({ box: [[-7.9, -3.6, 0], [7.9, 4.1, 1.2]], az: -17, el: 11, dur: 1.5 }); },
       },
       {
-        title: 'The regime chooses the shelf',
-        body: '<p>RISK_ON selects one core ETF and up to three satellites. RISK_OFF looks for up to three eligible defensive instruments, or stays in cash.</p><p>A favourable regime allows risk to be considered; it does not guarantee a rising market.</p>',
-        controls: () => [segment('Regime', [['RISK_ON', 'RISK_ON'], ['RISK_OFF', 'RISK_OFF']], this.shelf ?? 'RISK_ON', (v) => this.setShelf(v)), this.slot('shelf')],
-        enter: () => { this.show(['shelves']); this.frame({ box: [[-7.8, -3.3, 0], [7.8, 4.3, 1.4]], az: -20, el: 13, dur: 1.5 }); this.setShelf(this.shelf ?? 'RISK_ON', 1); },
+        title: 'The mood chooses the shelf',
+        body: '<p>Healthy market: one [[core]] fund and up to three [[satellites]]. Weak market: up to three [[defensive]] instruments, or [[cash]].</p><p>Each bar is a score.</p>',
+        more: '<p>At most four positions, and never more than two of the same group: a portfolio with four similar stocks is really one big bet. A favourable regime allows risk to be considered; it does not guarantee a rising market.</p>',
+        guess: {
+          ask: `One place is left. ${beaten.symbol} scores ${num(beaten.score, 0)}, ${last.symbol} scores ${num(last.score, 0)}. Who gets it?`, options: pair.map((c) => c.symbol), right: 1,
+          why: `${beaten.symbol} has the better score, but two stocks of its group are already in. ${last.symbol} brings something different.`,
+          before: () => { this.view3(); this.most = P.perGroup; this.setShelf('RISK_ON', 0.8, pair); this.math(''); },
+        },
+        controls: () => [segment('Market', [['RISK_ON', 'Healthy'], ['RISK_OFF', 'Weak']], this.shelf ?? 'RISK_ON', (v) => this.setShelf(v)), slider('At most from one group', { min: 1, max: 4, value: this.most, mark: P.perGroup }, (v) => { this.most = v; this.setShelf(this.shelf ?? 'RISK_ON'); }), this.slot('shelf')],
+        enter: () => { this.view3(); this.setShelf(this.shelf ?? 'RISK_ON', 1); },
       },
     ];
     this.finish(1);
   }
+  view1() { this.show(['tiles']); this.frame({ box: [[-8.2, -4.1, 0], [8.2, 4.2, 0]], az: -15, el: 8, dur: 1.5 }); }
+  view3() { this.show(['shelves']); this.frame({ box: [[-7.8, -3.3, 0], [7.8, 4.3, 1.4]], az: -20, el: 13, dur: 1.5 }); }
+  windOf(s) { return this.down.has(s) ? -0.9 : this.up.has(s) ? 0.9 : s === BENCHMARK ? (this.weak ? -0.45 : 0.12) : this.force; }
+  push() { const up = this.now.list.filter((o) => o.ok && o.s !== BENCHMARK); if (up.length) { this.down.add(up.at(-1).s); this.update(); } }
 
   // Every price series again, with more or less wind behind it.
   update(dur = 0) {
-    let good = 0, bench = false;
-    const ok = this.names.map((s) => {
-      const base = this.market.frames.get(s).close, n = base.length, f = s === BENCHMARK ? (this.weak ? -0.45 : 0.12) : this.force, p = Float64Array.from(base.slice(n - 460), (v, i) => v * Math.exp((f * (i - 260)) / 252)), b = sma(p, 200), t = trendAt(p, sma(p, 50), b);
-      if (s === BENCHMARK) bench = t.ok;
-      good += t.ok;
-      return { ok: t.ok, p: p.slice(-VIS), b: b.slice(-VIS) };
-    });
-    const breadth = good / ok.length, on = bench && breadth >= P.breadth;
+    const now = this.now = mood(this.market, (s) => this.windOf(s)), { good, bench, breadth } = now, on = now.regime === 'RISK_ON', ok = now.list.map((o) => ({ ok: o.ok, p: o.p.slice(-VIS), b: o.slow.slice(-VIS) }));
     ok.forEach(({ ok: yes, p, b }, i) => {
       const [x, y] = this.at(i), thin = (a) => Array.from({ length: VIS / STEP }, (_, k) => a[k * STEP + STEP - 1]), a = thin(p), c = thin(b), [lo, hi] = range(a, c), s = scale(x - W / 2 + 0.1, y - H / 2 + 0.1, W - 0.2, H - 0.2, a.length, lo, hi, 0.02);
       this.curves[i].set(s.line(a)); this.curves[i].material.color.set(yes ? C.ok : C.faint); this.slows[i].set(s.line(c));
-      this.tags[i].setText(this.names[i], yes ? C.ink : C.dim);
+      this.tags[i].setText(this.names[i], this.down.has(this.names[i]) ? C.no : yes ? C.ink : C.dim);
     });
+    this.plates.to((i, put) => { const [x, y] = this.at(i); put(x, y, -0.06, W, H, 0.02, this.down.has(this.names[i]) ? mix(DARK, NO, 0.22) : ok[i].ok ? mix(DARK, OK, 0.1) : DARK); }, { dur: 0 });
     const order = ok.map((o, i) => [o.ok, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((o) => o[1]), w = 14 / ok.length;
     this.blocks.to((i, put) => { const k = order.indexOf(i), yes = ok[i].ok, z = yes ? 0.9 : 0.12; put(-7 + (k + 0.5) * w, -1.7, z / 2, w - 0.1, 0.95, z, yes ? OK : BLOCK); }, { dur, owner: this });
     this.share.setText(pct(breadth), breadth >= P.breadth ? C.ok : C.no).at(-7 + Math.max(0.9, good * w) - 0.1, -0.5, 0.4);
     const paint = (box, yes) => { box.line.material.color.set(yes ? C.ok : C.no); box.value.setText(yes ? 'true' : 'false', yes ? C.ok : C.no); };
     paint(this.boxB, bench); paint(this.boxA, breadth >= P.breadth);
     this.verdict.setText(on ? 'RISK_ON' : 'RISK_OFF', on ? C.ok : C.ask);
-    this.tell('regime', on ? 'Both conditions are true.' : !bench && breadth < P.breadth ? 'Neither condition is true.' : bench ? 'The benchmark rises almost alone: too few stocks follow it.' : 'Many stocks rise, but the benchmark does not.');
-    if (this.app.s === 0) this.math(`\\text{breadth} = \\frac{\\k{${good}}}{${ok.length}} = ${tpct(breadth)}`, `${good} out of ${ok.length} pass all four trend conditions`);
+    this.tell('regime', on ? 'Both are true: the bot may look at growing stocks.' : !bench && breadth < P.breadth ? 'Neither is true. The market is clearly weak.' : bench ? 'The benchmark rises almost alone. Too few stocks follow it.' : 'Many stocks rise, but the benchmark does not. That is not enough.');
+    this.tell('tiles', breadth >= P.breadth && bench ? 'Click a stock to make it fall. Click it again to bring it back.' : !bench ? `<span class="no">${BENCHMARK} is the [[benchmark]].</span> When it falls, the bot becomes careful at once, however many others rise.` : `<span class="no">Below ${pct(P.breadth)}.</span> Now the bot becomes careful, even if ${good} stocks are still rising.`);
+    if (this.app.s === 0) this.math(`\\text{breadth} = \\frac{\\k{${good}}}{${ok.length}} = ${tpct(breadth)}`, `${good} out of ${ok.length} are rising. The limit is ${pct(P.breadth)}.`);
     else this.math(`${bench ? '\\k{\\text{true}}' : '\\n{\\text{false}}'} \\;\\wedge\\; \\big(${tnum(breadth)} \\ge \\q{0.40}\\big) \\;\\Rightarrow\\; \\text{RISK\\_${on ? 'ON' : 'OFF'}}`, `${good} out of ${ok.length} have a favourable trend. The benchmark is ${BENCHMARK}, one of them.`);
   }
 
@@ -72,6 +82,7 @@ export class Regime extends Chapter {
   makeTiles() {
     const g = this.part('tiles'), pts = Array.from({ length: VIS / STEP }, (_, i) => [i, 0, 0]);
     this.curves = []; this.slows = []; this.tags = [];
+    this.plates = this.cells(g, this.names.length, { lit: false });
     this.names.forEach((s, i) => {
       const [x, y] = this.at(i);
       this.outline(g, x - W / 2, y - H / 2, x + W / 2, y + H / 2, 0, { color: '#33363C' });
@@ -106,21 +117,25 @@ export class Regime extends Chapter {
     this.bookTags = this.books.map((b) => { const t = this.text(g, b.c.symbol, b.x + 0.12, -2.25, 0.85, { size: 0.28, align: 'right' }); t.rotation.z = 0.95; return t; });
     this.bookScores = this.books.map((b) => this.text(g, num(b.c.score, 0), b.x, -2 + b.c.score * 0.052 + 0.42, 0.8, { size: 0.24, color: C.dim }));
   }
-  setShelf(regime, dur = 0.6) {
+  // `ask` holds the two stocks of the question: the answer is not shown yet.
+  setShelf(regime, dur = 0.6, ask = null) {
     this.shelf = regime;
-    const on = regime === 'RISK_ON', plan = this.app.planFor(regime), picked = new Set(plan.chosen), groups = {};
-    plan.chosen.forEach((c) => { groups[c.group] = (groups[c.group] || 0) + 1; });
-    const active = (b) => (b.kind === 'defensive') !== on, last = Math.min(...plan.chosen.filter((c) => !on || !this.market.universe.core.includes(c.symbol)).map((c) => c.score));
-    const full = (b) => active(b) && !picked.has(b.c) && b.kind === 'satellites' && b.c.score > last;
-    this.shelfCells.to((i, put) => { const b = this.books[i], h = b.c.score * 0.052, yes = picked.has(b.c); put(b.x, -2 + h / 2, yes ? 0.5 : 0, 0.58, h, 0.5, yes ? OK : full(b) ? mix(BLOCK, NO, 0.7) : active(b) ? GREY : BLOCK); }, { dur, stagger: (i) => i * 0.03, owner: this });
-    this.books.forEach((b, i) => this.bookTags[i].setText(b.c.symbol, picked.has(b.c) ? C.ink : C.dim));
+    const on = regime === 'RISK_ON', chosen = choose(this.market.byName, this.market.universe, regime, this.most), picked = new Set(ask ? chosen.filter((c) => !ask.includes(c)) : chosen);
+    const active = (b) => (b.kind === 'defensive') !== on, last = Math.min(...chosen.filter((c) => !on || !this.market.universe.core.includes(c.symbol)).map((c) => c.score));
+    const full = (b) => !ask && active(b) && !picked.has(b.c) && b.kind === 'satellites' && b.c.score > last;
+    this.shelfCells.to((i, put) => { const b = this.books[i], h = b.c.score * 0.052, yes = picked.has(b.c); put(b.x, -2 + h / 2, yes ? 0.5 : 0, 0.58, h, 0.5, ask?.includes(b.c) ? ASK : yes ? OK : full(b) ? mix(BLOCK, NO, 0.7) : active(b) ? GREY : BLOCK); }, { dur, stagger: (i) => i * 0.03, owner: this });
+    this.books.forEach((b, i) => this.bookTags[i].setText(b.c.symbol, ask?.includes(b.c) ? C.ask : picked.has(b.c) ? C.ink : C.dim));
     const skipped = this.books.filter(full).map((b) => b.c.symbol);
-    this.tell('shelf', on ? `${skipped.length ? `<span class="no">${skipped.join(', ')}</span>: a high score, but the group already has two members. ` : ''}Heights are the ranking scores.` : 'Only defensive instruments with a good trend can enter. If there are none, everything stays in cash.');
-    this.math(on ? `1 \\text{ core} + 3 \\text{ satellites} \\;\\to\\; \\k{\\text{${plan.chosen.map((c) => c.symbol).join(', ')}}}` : `\\le 3 \\text{ defensive} \\;\\to\\; \\k{\\text{${plan.chosen.map((c) => c.symbol).join(', ') || 'cash'}}}`, on ? 'At most four positions, and two from the same group' : 'A weak market narrows the choice, it does not force any buying');
+    this.tell('shelf', on ? (skipped.length ? `<span class="no">${skipped.join(', ')}</span>: a high score, but ${this.most === 1 ? 'one stock' : this.most + ' stocks'} of the same group ${this.most === 1 ? 'is' : 'are'} already in.` : 'Nobody is held back by the group rule: the best scores win.') : 'Only defensive instruments with a good trend can enter. If there are none, everything stays in cash.');
+    const names = chosen.map((c) => c.symbol).join(', ') || 'cash';
+    this.math(on ? `1 \\text{ core} + 3 \\text{ satellites} \\;\\to\\; \\k{\\text{${names}}}` : `\\le 3 \\text{ defensive} \\;\\to\\; \\k{\\text{${names}}}`, on ? (this.most === P.perGroup ? 'At most four positions, and two from the same group' : `The bot allows ${P.perGroup} from the same group. You allow ${this.most}.`) : 'A weak market narrows the choice, it does not force any buying');
   }
 
-  targets() { return this.app.s === 2 ? [this.shelfCells] : this.app.s === 1 || this.app.s === 4 ? [this.blocks] : []; }
+  targets() { return this.app.s === 0 ? [this.plates] : this.app.s === 2 ? [this.shelfCells] : this.app.s === 1 || this.app.s === 4 ? [this.blocks] : []; }
+  canClick(hit) { return hit.object === this.plates && !this.app.asking; }
+  click(hit) { const { s, ok } = this.now.list[hit.instanceId]; if (this.down.has(s)) this.down.delete(s); else if (this.up.has(s)) this.up.delete(s); else (ok ? this.down : this.up).add(s); this.update(); }
   hover(hit) {
+    if (hit.object === this.plates) { const o = this.now.list[hit.instanceId]; return `<div class="w">${o.s}</div>${o.ok ? 'rising: all four checks are true' : this.down.has(o.s) ? 'you made it fall' : 'not rising: at least one check is false'}${this.app.asking ? '' : '<br>click to change it'}`; }
     if (hit.object === this.blocks) return `<div class="w">${this.names[hit.instanceId]}</div>`;
     const b = this.books[hit.instanceId]; return `<div class="w">${b.c.symbol}</div>score ${num(b.c.score, 1)}<br>group: ${b.c.group}`;
   }
